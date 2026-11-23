@@ -114,10 +114,30 @@ class MapsNavListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (isMapsGuidance(sbn)) {
             AppLog.d("Maps", "Guidance notification removed")
+            val arrived = RouteWatch.wasArriving(this)
             RouteWatch.onRemoved(this)
             lastEta = null
             lastRemaining = null
-            NavRepository.scheduleEnd()
+            lastIcon = null
+            if (arrived) {
+                // Maps pulls its notification the moment you arrive, so the
+                // dash never gets the destination icon. Hold it here instead.
+                AppLog.d("Maps", "Arrived: holding the destination screen")
+                NavRepository.update(
+                    NavSnapshot(
+                        icon = ClusterIcon.DESTINATION,
+                        iconSource = "arrived",
+                        metersToTurn = 0.0,
+                        instruction = "Arrived",
+                        remainingMeters = 0.0,
+                        eta = null,
+                        status = SuzukiFrames.NavStatus.ARRIVED,
+                    ),
+                )
+                NavRepository.scheduleEnd(ARRIVAL_HOLD_MS)
+            } else {
+                NavRepository.scheduleEnd()
+            }
         } else if (sbn.packageName != packageName) {
             val n = notice(sbn)
             if (n.category == AlertTracker.CATEGORY_CALL) {
@@ -428,6 +448,9 @@ class MapsNavListener : NotificationListenerService() {
                 instruction = parsed.instruction,
                 remainingMeters = (remaining ?: lastRemaining).also { lastRemaining = it },
                 eta = (parsed.eta ?: lastEta).also { lastEta = it },
+                // Only REROUTING here. The destination icon shows during
+                // the final approach too, so ARRIVED is set only on real
+                // arrival, below in onNotificationRemoved.
                 status = if (parsed.rerouting) SuzukiFrames.NavStatus.REROUTING else SuzukiFrames.NavStatus.OK,
             ),
         )
@@ -500,6 +523,9 @@ class MapsNavListener : NotificationListenerService() {
     }
 
     companion object {
+        /** How long the "Destination reached" screen stays up after arrival. */
+        private const val ARRIVAL_HOLD_MS = 7_000L
+
         /** The running listener, while notification access is on. */
         @Volatile var instance: MapsNavListener? = null
             private set

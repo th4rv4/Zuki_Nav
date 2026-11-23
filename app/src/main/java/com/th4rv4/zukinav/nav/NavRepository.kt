@@ -42,9 +42,9 @@ object NavRepository {
         main.post { listeners.forEach { it(s) } }
     }
 
-    fun scheduleEnd() {
+    fun scheduleEnd(holdMs: Long = END_DEBOUNCE_MS) {
         main.removeCallbacks(endRunnable)
-        main.postDelayed(endRunnable, END_DEBOUNCE_MS)
+        main.postDelayed(endRunnable, holdMs)
     }
 
     fun addListener(l: (NavSnapshot?) -> Unit) { listeners.add(l) }

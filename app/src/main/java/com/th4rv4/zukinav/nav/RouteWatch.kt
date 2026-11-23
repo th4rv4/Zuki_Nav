@@ -20,6 +20,9 @@ object RouteWatch {
 
     fun isOpen(ctx: Context, now: Long = Clock.now()) = state(ctx).isOpen(now)
 
+    /** Was the route arriving when it last changed? True means the removal is an arrival. */
+    fun wasArriving(ctx: Context) = state(ctx).arriving
+
     /** When an open route will count as closed if Maps stays quiet; null if not counting down. */
     fun closesAt(ctx: Context, now: Long = Clock.now()) = state(ctx).closesAt(now)
 

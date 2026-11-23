@@ -11,7 +11,9 @@ package com.th4rv4.zukinav.nav
 class RouteState {
 
     private var present = false
-    private var arriving = false
+    /** The last guidance said "Arriving", so the next removal is the rider reaching the destination. */
+    var arriving = false
+        private set
     private var removedAt: Long? = null
 
     /** When the notification was last seen; 0 if never. */
