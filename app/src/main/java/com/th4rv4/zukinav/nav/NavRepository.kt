@@ -3,6 +3,7 @@ package com.th4rv4.zukinav.nav
 import android.os.Handler
 import android.os.Looper
 import com.th4rv4.zukinav.protocol.ClusterIcon
+import com.th4rv4.zukinav.protocol.SuzukiFrames
 import java.time.LocalTime
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -15,6 +16,8 @@ data class NavSnapshot(
     val instruction: String?,
     val remainingMeters: Double?,
     val eta: LocalTime?,
+    /** Byte 23: OK normally, REROUTING while Maps recalculates. */
+    val status: SuzukiFrames.NavStatus = SuzukiFrames.NavStatus.OK,
     val updatedAt: Long = System.currentTimeMillis(),
 )
 

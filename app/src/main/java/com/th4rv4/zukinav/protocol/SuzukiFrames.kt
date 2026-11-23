@@ -307,7 +307,7 @@ object SuzukiFrames {
      *   [5..24]  sender, ASCII, NUL padded
      *   [25]     'N' SMS, 'W' WhatsApp, 'X' any other app (Suzuki's
      *            international app uses it for Telegram, LINE, Teams, Zoom and
-     *            calendar alerts; a blank envelope on the Gixxer)
+     *            calendar alerts; the Gixxer SF 250 shows nothing for 'X')
      *   [26..27] 0xFF
      */
     fun message(

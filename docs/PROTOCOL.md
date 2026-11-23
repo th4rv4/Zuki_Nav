@@ -137,7 +137,8 @@ Sent when a call stops ringing without being answered.
 [3]      'N'
 [4]      number of unread messages
 [5..24]  sender name/number, NUL padded, '+' removed
-[25]     'N' SMS, 'W' WhatsApp, 'X' any other app
+[25]     'N' SMS, 'W' WhatsApp, 'X' any other app (the Gixxer SF 250 shows
+         nothing for 'X'; only 'N' and 'W' light the envelope)
 [26..27] 0xFF
 ```
 
@@ -262,6 +263,13 @@ Cluster `SBM21`:
   Icons 47 to 64 are not drawn, including the right-hand-traffic
   roundabouts (47–52).
 - Switching the ignition off ends the link with status 19.
+- Nav status (byte 23) each shows its own text on the bottom line, tested
+  with the Dash Test Protocol Test: `0` SEARCHING NETWORK, `2` RE-ROUTING,
+  `3` VIA POINT, `4` SEARCHING GPS SIGNAL, `5` DESTINATION REACHED, `6`
+  SEARCHING INTERNET. `2`, `4` and `6` swap the turn arrow for the "!"
+  placeholder; `3` and `5` keep the arrow.
+- Message app (byte 25): `N` and `W` light the envelope and show the
+  sender; `X` shows nothing.
 - The cluster sends a `'7'` frame every 5 s (see above). ODO, both trip
   meters and the fuel bars match the dash. Bytes 26 and 27 of the fuel
   economy field stay `FF FF` on this model.

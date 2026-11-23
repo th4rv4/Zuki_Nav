@@ -2,6 +2,8 @@ package com.th4rv4.zukinav.nav
 
 import com.th4rv4.zukinav.protocol.ClusterIcon
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalTime
@@ -55,6 +57,12 @@ class NavTextTest {
 
     @Test fun etaStringIsNotAnArrival() {
         assertNull(NavText.maneuverFromText("Arrive at 16:51"))
+    }
+
+    @Test fun reroutingDetected() {
+        assertTrue(NavText.parse("Rerouting…", null, "Arrive", null, now).rerouting)
+        assertTrue(NavText.parse("Recalculating", null, null, null, now).rerouting)
+        assertFalse(NavText.parse("350 m", "towards MG Road", "7:42 pm ETA", null, now).rerouting)
     }
 
     @Test fun units() {

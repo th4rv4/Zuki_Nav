@@ -857,6 +857,7 @@ class DashService : Service(), ClusterLink.Listener {
             toTurn = nav.metersToTurn?.let { DashDistance.fromMeters(it, roundDownTo10 = true) } ?: DashDistance.ZERO,
             eta = SuzukiFrames.etaField(nav.eta, DateFormat.is24HourFormat(this)),
             remaining = nav.remainingMeters?.let { DashDistance.fromMeters(it) } ?: DashDistance.ZERO,
+            status = nav.status,
             mode = model.checksum,
             etaLeadingSpace = model.etaLeadingSpace,
         )

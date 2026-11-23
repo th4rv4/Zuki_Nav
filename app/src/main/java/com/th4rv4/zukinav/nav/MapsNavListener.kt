@@ -17,6 +17,7 @@ import com.th4rv4.zukinav.alerts.ContactNames
 import com.th4rv4.zukinav.alerts.Notice
 import com.th4rv4.zukinav.ble.ClusterLink
 import com.th4rv4.zukinav.protocol.ClusterIcon
+import com.th4rv4.zukinav.protocol.SuzukiFrames
 import com.th4rv4.zukinav.service.DashService
 import com.th4rv4.zukinav.util.AppLog
 import com.th4rv4.zukinav.util.Clock
@@ -427,6 +428,7 @@ class MapsNavListener : NotificationListenerService() {
                 instruction = parsed.instruction,
                 remainingMeters = (remaining ?: lastRemaining).also { lastRemaining = it },
                 eta = (parsed.eta ?: lastEta).also { lastEta = it },
+                status = if (parsed.rerouting) SuzukiFrames.NavStatus.REROUTING else SuzukiFrames.NavStatus.OK,
             ),
         )
     }

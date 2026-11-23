@@ -24,6 +24,8 @@ object NavText {
         val remainingMeters: Double?,
         val eta: LocalTime?,
         val textIcon: ClusterIcon?,
+        /** Maps is recalculating the route ("Rerouting..."). */
+        val rerouting: Boolean,
     )
 
     private val DISTANCE = Regex("""(\d+(?:[.,]\d+)?)\s*(km|mi|ft|yd|m)\b""", RegexOption.IGNORE_CASE)
@@ -49,8 +51,11 @@ object NavText {
             remainingMeters = DISTANCE.find(status)?.value?.let(::toMeters),
             eta = parseEta(status, now),
             textIcon = maneuverFromText(listOfNotNull(title, text).joinToString(" "), leftHandTraffic),
+            rerouting = REROUTING.containsMatchIn(listOfNotNull(title, text, subText).joinToString(" ")),
         )
     }
+
+    private val REROUTING = Regex("\\b(rerouting|recalculating|re-routing)\\b", RegexOption.IGNORE_CASE)
 
     /**
      * Distances from the progress bar of a ProgressStyle notification
