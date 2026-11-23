@@ -1170,6 +1170,53 @@ class DashService : Service(), ClusterLink.Listener {
         }
 
         /**
+         * Shows [iconId] for 15 s with nav status [code] ('0'..'6'), to see
+         * what the dash does with each status. The arrow is swapped for the
+         * placeholder where the Suzuki apps do. False while a route is active.
+         */
+        fun testStatus(iconId: Int, code: Char): Boolean {
+            val s = instance ?: return false
+            if (NavRepository.current != null) return false
+            val status = SuzukiFrames.NavStatus.of(code)
+            s.main.post {
+                s.testFrame = { m ->
+                    SuzukiFrames.navigation(
+                        iconId = iconId,
+                        toTurn = DashDistance.fromMeters(350.0, roundDownTo10 = true),
+                        eta = SuzukiFrames.etaField(LocalTime.now().plusMinutes(12), DateFormat.is24HourFormat(s)),
+                        remaining = DashDistance.fromMeters(12_300.0),
+                        status = status,
+                        mode = m.checksum,
+                        etaLeadingSpace = m.etaLeadingSpace,
+                    )
+                }
+                s.testUntil = System.currentTimeMillis() + 15_000
+                s.wake()
+                AppLog.d("Dash", "Testing nav status $code ($status) with icon $iconId")
+            }
+            return true
+        }
+
+        /**
+         * Sends a message from "Zuki Test" with app letter [app] ('N', 'W',
+         * 'X'), then clears it, to see what the dash shows for each app.
+         * False unless the dash is connected.
+         */
+        fun testMessage(app: Char): Boolean {
+            val s = instance ?: return false
+            if (s.link.state != ClusterLink.State.READY) return false
+            s.main.post {
+                val mode = ClusterModels.fromBleName(s.link.deviceName ?: s.prefs.clusterName).checksum
+                val f = SuzukiFrames.message("Zuki Test", 1, mode = mode, app = app)
+                AppLog.d("Dash", "Testing message app '$app': ${SuzukiFrames.hex(f)}")
+                repeat(3) { i -> s.main.postDelayed({ s.link.send(f) }, i * 200L) }
+                s.main.removeCallbacks(s.clearMessageIcon)
+                s.main.postDelayed(s.clearMessageIcon, MESSAGE_SCREEN_MS)
+            }
+            return true
+        }
+
+        /**
          * Puts free text in the distance, ETA and remaining spots for 15 s, to
          * see what the dash can show there. False while a route is active.
          */

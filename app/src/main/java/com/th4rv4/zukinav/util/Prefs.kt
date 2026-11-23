@@ -374,6 +374,11 @@ class Prefs(context: Context) {
         get() = IconMarks.decode(sp.getString(K_MARKS, null))
         set(v) = sp.edit().putString(K_MARKS, v.encode()).apply()
 
+    /** Dash Test results for nav statuses and message apps. */
+    var codeMarks: CodeMarks
+        get() = CodeMarks.decode(sp.getString(K_CODE_MARKS, null))
+        set(v) = sp.edit().putString(K_CODE_MARKS, v.encode()).apply()
+
     /** Clusters this phone has already said hello to (decides 'F' vs 'R'). */
     fun isFirstPairing(clusterName: String): Boolean =
         !(sp.getStringSet(K_SEEN, emptySet()) ?: emptySet()).contains(clusterName)
@@ -396,6 +401,7 @@ class Prefs(context: Context) {
         private const val K_SEEN = "seen_clusters"
         private const val K_BOOT = "start_on_boot"
         private const val K_MARKS = "icon_marks"
+        private const val K_CODE_MARKS = "code_marks"
         private const val K_CALLS = "call_alerts"
         private const val K_BIKE = "last_bike"
         private const val K_TRIPS = "record_trips"

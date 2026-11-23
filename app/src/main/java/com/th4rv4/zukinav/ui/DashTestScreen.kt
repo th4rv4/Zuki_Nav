@@ -10,6 +10,7 @@ import com.th4rv4.zukinav.ble.ClusterLink
 import com.th4rv4.zukinav.protocol.ClusterIcon
 import com.th4rv4.zukinav.protocol.ClusterModels
 import com.th4rv4.zukinav.service.DashService
+import com.th4rv4.zukinav.util.CodeMarks
 import com.th4rv4.zukinav.util.IconMarks
 
 /**
@@ -32,6 +33,13 @@ class DashTestScreen(host: MainActivity) : Screen(host) {
     private val countsText = ui.text("", 12f, Palette.MUTED)
     private val cells = ArrayList<TextView>()
     private val cycleButton: Button = ui.button("Cycle All", Ui.Btn.SECONDARY) { toggleCycle() }
+
+    // Protocol Test: nav status and message app codes the Suzuki apps send.
+    private var statusPick = 2
+    private var appPick = 2
+    private var lastCode: String? = null
+    private val statusHint = ui.text("", 12f, Palette.MUTED)
+    private val codeMarkText = ui.text("Send a code, then mark what the dash did", 13f, Palette.MUTED).apply { gravity = Gravity.CENTER }
 
     private val textTurn = textInput("HI", 4)
     private val textEta = textInput("RIDER", 6)
@@ -162,6 +170,39 @@ class DashTestScreen(host: MainActivity) : Screen(host) {
             radiusDp = 22,
         )
 
+        val protocolCard = ui.card(
+            LinearLayout(ui.ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(ui.text("Protocol Test", 15f, Palette.TEXT, Ui.Weight.MEDIUM),
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(ui.text("Shown for 15 s", 12f, Palette.MUTED))
+            },
+            ui.text("Codes other Suzuki apps send. See what your dash shows, then mark it. The status uses the selected icon above.", 12f, Palette.MUTED),
+            ui.text("Navigation Status", 13f, Palette.TEXT, Ui.Weight.MEDIUM),
+            ui.segmented(STATUS_CODES.map { it.toString() }, statusPick, padDp = 6, fill = true) {
+                statusPick = it
+                renderCodes()
+            },
+            statusHint,
+            ui.button("Send Status", Ui.Btn.PRIMARY, 48) { sendStatus() },
+            ui.text("Message From", 13f, Palette.TEXT, Ui.Weight.MEDIUM),
+            ui.segmented(APP_LABELS, appPick, padDp = 6, fill = true) {
+                appPick = it
+                renderCodes()
+            },
+            ui.button("Send Message", Ui.Btn.PRIMARY, 48) { sendMessage() },
+            codeMarkText,
+            ui.hstack(
+                8,
+                ui.button("Shows Something", Ui.Btn.SECONDARY, 48) { markCode(true) }.apply { setTextColor(Palette.OK) },
+                ui.button("Shows Nothing", Ui.Btn.SECONDARY, 48) { markCode(false) }.apply { setTextColor(Palette.DANGER) },
+                weighted = true,
+            ),
+            gapDp = 10,
+            radiusDp = 22,
+        )
+
         val back = ui.text("‹", 30f, Palette.TEXT).apply {
             isClickable = true
             isFocusable = true
@@ -183,6 +224,7 @@ class DashTestScreen(host: MainActivity) : Screen(host) {
             allCard,
             textCard,
             alertCard,
+            protocolCard,
             ui.text(ICON_WARNING, 12f, Palette.WARN),
             ui.hstack(8, cycleButton, ui.button("Share Results", Ui.Btn.SECONDARY) { share() }, weighted = true),
         )
@@ -190,6 +232,58 @@ class DashTestScreen(host: MainActivity) : Screen(host) {
 
     override fun onShow() {
         select(current, send = false)
+        renderCodes()
+    }
+
+    private fun sendStatus() {
+        if (DashService.linkState != ClusterLink.State.READY) {
+            host.toast("Connect to the bike first")
+            return
+        }
+        val code = STATUS_CODES[statusPick]
+        if (!DashService.testStatus(current, code)) {
+            host.toast(NAVIGATING)
+            return
+        }
+        lastCode = CodeMarks.status(code)
+        renderCodes()
+    }
+
+    private fun sendMessage() {
+        val app = APP_CODES[appPick]
+        if (!DashService.testMessage(app)) {
+            host.toast("Connect to the bike first")
+            return
+        }
+        lastCode = CodeMarks.message(app)
+        renderCodes()
+    }
+
+    /** Saves what the dash did with the last code sent; tapping the same verdict again clears it. */
+    private fun markCode(shows: Boolean) {
+        val key = lastCode ?: run {
+            host.toast("Send a status or message first")
+            return
+        }
+        val marks = prefs.codeMarks
+        prefs.codeMarks = marks.with(key, if (marks[key] == shows) null else shows)
+        renderCodes()
+    }
+
+    private fun renderCodes() {
+        statusHint.text = "${STATUS_CODES[statusPick]}: ${STATUS_MEANINGS[statusPick]}"
+        val key = lastCode
+        if (key == null) {
+            codeMarkText.text = "Send a code, then mark what the dash did"
+            codeMarkText.setTextColor(Palette.MUTED)
+            return
+        }
+        val what = if (key[0] == 's') "Status ${key[1]}" else "Message ${key[1]}"
+        when (prefs.codeMarks[key]) {
+            true -> { codeMarkText.text = "$what · Marked: Shows Something"; codeMarkText.setTextColor(Palette.OK) }
+            false -> { codeMarkText.text = "$what · Marked: Shows Nothing"; codeMarkText.setTextColor(Palette.DANGER) }
+            null -> { codeMarkText.text = "$what · Not Marked Yet"; codeMarkText.setTextColor(Palette.MUTED) }
+        }
     }
 
     private fun testAlert(overheat: Boolean) {
@@ -329,11 +423,26 @@ class DashTestScreen(host: MainActivity) : Screen(host) {
 
     private fun share() {
         val model = ClusterModels.fromBleName(prefs.clusterName).displayName
-        host.shareText("Zuki Nav Dash Test", prefs.iconMarks.summary(model, LAST_ICON))
+        val codes = prefs.codeMarks.summary()
+        val text = prefs.iconMarks.summary(model, LAST_ICON) + if (codes.isEmpty()) "" else "\n\n" + codes.trimEnd()
+        host.shareText("Zuki Nav Dash Test", text)
     }
 
     companion object {
         const val LAST_ICON = 64
+
+        private val STATUS_CODES = listOf('0', '1', '2', '3', '4', '5', '6')
+        private val STATUS_MEANINGS = listOf(
+            "No SIM",
+            "Navigating, as on every ride",
+            "Rerouting (Suzuki's international app)",
+            "Via point reached (Suzuki's international app)",
+            "Phone GPS off",
+            "Arrived",
+            "No internet",
+        )
+        private val APP_LABELS = listOf("SMS (N)", "WhatsApp (W)", "Other (X)")
+        private val APP_CODES = listOf('N', 'W', 'X')
         const val NAVIGATING = "A route is active. Dash Test works when Google Maps isn't navigating."
 
 

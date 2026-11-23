@@ -53,7 +53,8 @@ use `255 - sum` instead (`SuzukiApplication.a()`, flag `k0.g` set in
 [15..17] 0xFF
 [18..21] remaining distance, 4 ASCII chars
 [22]     'M' / 'K'
-[23]     status: '1' OK, '0' no SIM, '4' GPS lost, '5' arrived, '6' no network, '2'/'3' unknown
+[23]     status: '1' OK, '0' no SIM, '2' rerouting, '3' via point reached, '4' GPS lost,
+         '5' arrived, '6' no network ('2' and '3' from the international app, below)
 [24]     '1' navigating, '0' navigation ended
 [25..27] 0xFF
 ```
@@ -136,7 +137,7 @@ Sent when a call stops ringing without being answered.
 [3]      'N'
 [4]      number of unread messages
 [5..24]  sender name/number, NUL padded, '+' removed
-[25]     'N' SMS, 'W' WhatsApp
+[25]     'N' SMS, 'W' WhatsApp, 'X' any other app
 [26..27] 0xFF
 ```
 
@@ -153,7 +154,9 @@ The dash sends this on its own every 5 s while connected.
 [5..10]  odometer, km, ASCII digits
 [11..16] Trip A, 0.1 km, ASCII digits ("000748" = 74.8 km)
 [17..22] Trip B, 0.1 km, ASCII digits
-[23]     'N' (unknown)
+[23]     units set on the dash: '1' km/L, °C, metric; '2' L/100 km, °C, metric;
+         '3' MPG (US), °F, imperial; '4' MPG (Imperial), °C, imperial;
+         anything else (the Gixxer SF 250 sends 'N') is read as km/L, °C, metric
 [24]     fuel gauge bars '0'..'6'; e-ACCESS: battery % + 64
 [25]     engine temperature, whole °C as one binary byte (0x26 = 38 °C);
          0xFF = no reading
@@ -262,3 +265,26 @@ Cluster `SBM21`:
 - The cluster sends a `'7'` frame every 5 s (see above). ODO, both trip
   meters and the fuel bars match the dash. Bytes 26 and 27 of the fuel
   economy field stay `FF FF` on this model.
+
+## Suzuki Ride Connect international app
+
+**SUZUKI RIDE CONNECT 1.0.7** (code in `suzuki.app`), the version for countries with
+Google Maps turn-by-turn, talks to the same clusters with the same frames. Its
+code fills in a few blanks:
+
+- **Nav status** (`MonoStartNavigation.i()`, `.j()`): `'2'` while Google Maps
+  is rerouting (with icon 46), `'3'` on reaching a via point, `'4'` when the
+  phone's GPS is off, `'5'` on arriving (only icons 9, 62 and 63 kept).
+- **Reading byte 23** (`z8/I.a()`): the units chosen on the dash, as listed
+  under `'7'` above. It sets the app's fuel unit, temperature unit and
+  metric or imperial distances; imperial odometers are miles × 1.609344.
+- **Reading bytes 25..27** (`HomeScreenActivity.onClusterDataRecev()`): fuel
+  used since the last reading, as 24 bits: the top 13 are a whole number,
+  the low 11 a fraction of 2048, and the total is in tenths. TFT clusters
+  `XF241`, `XF21C` and `XE2F1` use ÷ 50 instead of ÷ 10, and the EV build
+  reads the 24 bits ÷ 10000 as energy. Summed over a ride and divided into
+  the distance, it gives km/L.
+- **Message app** (`y8/f.t()`): `'X'` for every app other than SMS and
+  WhatsApp: Telegram, LINE, KakaoTalk, Teams, Zoom, Webex, Meet and calendar
+  reminders.
+

@@ -29,18 +29,26 @@ object SuzukiFrames {
      */
     enum class Checksum { SUM, INVERTED }
 
-    /** Status byte 23 of the nav frame, as set by the Suzuki app. */
+    /**
+     * Status byte 23 of the nav frame, as set by the Suzuki apps. '2' and '3'
+     * are from Suzuki's international (Google Maps) app: it sends '2' while
+     * rerouting and '3' on reaching a via point.
+     */
     enum class NavStatus(val code: Char) {
         NO_SIM('0'),
         OK('1'),
-        STATUS_2('2'),
-        STATUS_3('3'),
+        REROUTING('2'),
+        VIA_POINT('3'),
         GPS_LOST('4'),
         ARRIVED('5'),
         NO_NETWORK('6');
 
         /** The Suzuki app swaps the turn arrow for a placeholder in any other state. */
-        val showsArrow: Boolean get() = this == OK || this == STATUS_3 || this == ARRIVED
+        val showsArrow: Boolean get() = this == OK || this == VIA_POINT || this == ARRIVED
+
+        companion object {
+            fun of(code: Char): NavStatus = entries.firstOrNull { it.code == code } ?: OK
+        }
     }
 
     fun checksum(frame: ByteArray, mode: Checksum): Byte {
@@ -297,17 +305,24 @@ object SuzukiFrames {
      *            every new message; 'N' only updates the unread icon
      *   [4]      number of unread messages of this kind (raw byte)
      *   [5..24]  sender, ASCII, NUL padded
-     *   [25]     'N' SMS, 'W' WhatsApp ('X' is a calendar alert: a blank
-     *            envelope on the Gixxer)
+     *   [25]     'N' SMS, 'W' WhatsApp, 'X' any other app (Suzuki's
+     *            international app uses it for Telegram, LINE, Teams, Zoom and
+     *            calendar alerts; a blank envelope on the Gixxer)
      *   [26..27] 0xFF
      */
-    fun message(sender: String, count: Int, whatsapp: Boolean = false, mode: Checksum = Checksum.SUM): ByteArray {
+    fun message(
+        sender: String,
+        count: Int,
+        whatsapp: Boolean = false,
+        mode: Checksum = Checksum.SUM,
+        app: Char = if (whatsapp) 'W' else 'N',
+    ): ByteArray {
         val f = newFrame('5')
         f[2] = FF
         f[3] = 'Y'.code.toByte()
         f[4] = count.coerceIn(0, 255).toByte()
         f.putAscii(5, asciiOnly(sender.replace("+", "")).take(20))
-        f[25] = (if (whatsapp) 'W' else 'N').code.toByte()
+        f[25] = app.code.toByte()
         f[26] = FF
         f[27] = FF
         return seal(f, mode)
