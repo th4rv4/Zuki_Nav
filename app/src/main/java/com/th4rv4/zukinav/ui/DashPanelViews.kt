@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -193,17 +194,30 @@ class TurnRingView(ctx: Context) : View(ctx) {
 }
 
 /**
- * Fuel (or battery) as glowing cells, one per bar on the dash. Green with
- * plenty left, amber at 2, red and pulsing on the last one.
+ * Fuel (or battery) drawn like the dash's fuel gauge: six pieces edge to edge,
+ * the first one the E bar (bar 1) and the rest slanted segments. Green with
+ * plenty left, orange from 3 bars, red from 2. The E bar is steady while it is
+ * just the last bar and pulses red at 0 bars, the reserve, as it blinks on the
+ * dash. Battery has no E bar, so all six are segments.
  */
 class FuelCellsView(ctx: Context) : View(ctx) {
 
-    private val gap = ctx.dpf(5f)
-    private val cellHeight = ctx.dpf(9f)
-    private val radius = ctx.dpf(4.5f)
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { maskFilter = BlurMaskFilter(ctx.dpf(6f), BlurMaskFilter.Blur.NORMAL) }
-    private val shine = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val gap = ctx.dpf(6f)
+    private val cellHeight = ctx.dpf(18f)
+    private val radius = ctx.dpf(4f)
+    private val corner = android.graphics.CornerPathEffect(ctx.dpf(3f))
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { pathEffect = corner }
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        pathEffect = corner
+        maskFilter = BlurMaskFilter(ctx.dpf(6f), BlurMaskFilter.Blur.NORMAL)
+    }
+    private val shine = Paint(Paint.ANTI_ALIAS_FLAG).apply { pathEffect = corner }
+    private val letter = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = DashFonts.numbers
+        textSize = ctx.dpf(13f)
+    }
+    private val path = Path()
     private val rect = RectF()
 
     private var filled = 0
@@ -211,22 +225,33 @@ class FuelCellsView(ctx: Context) : View(ctx) {
     private var pulse = 1f
     private var pulser: ValueAnimator? = null
 
+    /** The first piece is the E bar; off for battery, which has no reserve bar. */
+    var showE = true
+        set(v) {
+            if (field != v) {
+                field = v
+                invalidate()
+            }
+        }
+
     init {
         setLayerType(View.LAYER_TYPE_SOFTWARE, null)
     }
 
-    /** The colour the cells (and the pump icon) use for this level. */
+    /** The colour the pieces (and the pump icon) use for this level. */
     val levelColor: Int
         get() = when {
-            filled <= 1 -> 0xFFFF5A4E.toInt()
-            filled == 2 -> 0xFFFFB547.toInt()
+            filled <= 2 -> 0xFFFF5A4E.toInt()
+            filled == 3 -> 0xFFFFB547.toInt()
             else -> 0xFF4ADE9A.toInt()
         }
 
     fun set(filled: Int, total: Int) {
         this.filled = filled.coerceIn(0, total)
         this.total = total
-        val low = filled <= 1
+        // Fuel pulses only in reserve (0 bars), as the E bar blinks on the dash;
+        // battery has no reserve, so it pulses on its last step.
+        val low = if (showE) filled == 0 else filled <= 1
         if (low && pulser == null) {
             pulser = ValueAnimator.ofFloat(1f, 0.35f).apply {
                 duration = 1_100
@@ -250,28 +275,47 @@ class FuelCellsView(ctx: Context) : View(ctx) {
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val h = (cellHeight + context.dpf(12f)).roundToInt()
+        val h = (cellHeight + context.dpf(10f)).roundToInt()
         setMeasuredDimension(View.MeasureSpec.getSize(widthMeasureSpec), h)
     }
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
-        val cellW = (w - gap * (total - 1)) / total
         val top = (height - cellHeight) / 2
+        val bottom = top + cellHeight
         val color = levelColor
+        val slotW = (w - gap * (total - 1)) / total
+        val slant = cellHeight * 0.25f
         for (i in 0 until total) {
-            val left = i * (cellW + gap)
-            rect.set(left, top, left + cellW, top + cellHeight)
-            if (i < filled) {
+            val left = i * (slotW + gap)
+            val isE = showE && i == 0
+            // The E bar also shows while the gauge reads 0: that is the reserve blinking.
+            val on = i < filled || (isE && filled == 0)
+            path.reset()
+            if (isE) {
+                rect.set(left, top, left + slotW - slant / 2, bottom)
+                path.addRoundRect(rect, radius, radius, Path.Direction.CW)
+            } else {
+                path.moveTo(left, bottom)
+                path.lineTo(left + slotW - slant, bottom)
+                path.lineTo(left + slotW, top)
+                path.lineTo(left + slant, top)
+                path.close()
+            }
+            if (on) {
                 glow.color = withAlpha(color, 0.55f * pulse)
-                if (!Palette.isLight) canvas.drawRoundRect(rect, radius, radius, glow)
+                if (!Palette.isLight) canvas.drawPath(path, glow)
                 fill.color = withAlpha(color, pulse)
-                canvas.drawRoundRect(rect, radius, radius, fill)
-                shine.shader = LinearGradient(0f, rect.top, 0f, rect.centerY(), 0x59FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
-                canvas.drawRoundRect(rect, radius, radius, shine)
+                canvas.drawPath(path, fill)
+                shine.shader = LinearGradient(0f, top, 0f, top + cellHeight / 2, 0x59FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
+                canvas.drawPath(path, shine)
             } else {
                 fill.color = Palette.TRACK
-                canvas.drawRoundRect(rect, radius, radius, fill)
+                canvas.drawPath(path, fill)
+            }
+            if (isE) {
+                letter.color = if (on) 0xFF0B0B0B.toInt() else Palette.MUTED
+                canvas.drawText("E", rect.centerX(), (top + bottom) / 2 - (letter.ascent() + letter.descent()) / 2, letter)
             }
         }
     }

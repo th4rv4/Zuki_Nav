@@ -42,6 +42,16 @@ class DashPanel(private val host: MainActivity) {
     private val rangeText = numberText(17f, Palette.TEXT)
     private val rangeUnit = label("KM")
     private val fuelRow: LinearLayout
+    private val reserveBanner = ui.text("", 13f, Palette.TEXT).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = ui.dp(8).toFloat()
+            setColor(0x33FF5A4E)
+            setStroke(ui.dp(1), 0xFFFF5A4E.toInt())
+        }
+        visibility = View.GONE
+    }
 
     private val engineIcon = ImageView(ui.ctx).apply { setImageResource(R.drawable.ic_engine_temp) }
     private val engineBar = EngineHeatView(ui.ctx)
@@ -105,6 +115,7 @@ class DashPanel(private val host: MainActivity) {
             setOnClickListener { host.showFuel() }
         }
         content.addView(fuelRow)
+        content.addView(reserveBanner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.dp(6) })
 
         val engineRow = LinearLayout(ui.ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -175,10 +186,12 @@ class DashPanel(private val host: MainActivity) {
 
         if (data == null) {
             fuelRow.visibility = View.GONE
+            reserveBanner.visibility = View.GONE
         } else {
             fuelRow.visibility = View.VISIBLE
             val battery = data.batteryPercent
             val filled = if (battery != null) (battery * BikeData.MAX_FUEL_BARS + 50) / 100 else data.fuelBars ?: 0
+            fuel.showE = battery == null
             fuel.set(filled, BikeData.MAX_FUEL_BARS)
             fuelIcon.setImageResource(if (battery != null) R.drawable.ic_battery else R.drawable.ic_fuel)
             fuelIcon.setColorFilter(fuel.levelColor)
@@ -188,6 +201,10 @@ class DashPanel(private val host: MainActivity) {
             rangeText.visibility = if (showRange) View.VISIBLE else View.GONE
             rangeUnit.visibility = rangeText.visibility
             rangeText.text = range?.let { "≈ ${it.km}" } ?: ""
+            // The gauge's E bar is blinking: say so in words, not only with the pulse.
+            val inReserve = battery == null && data.fuelBars == 0
+            reserveBanner.visibility = if (inReserve) View.VISIBLE else View.GONE
+            reserveBanner.text = "Bike On Reserve • Refuel Soon" + (range?.let { " about ${it.km} km left" } ?: "")
             fuelRow.isClickable = battery == null
         }
 
