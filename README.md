@@ -1,11 +1,11 @@
 # Zuki Nav
 
 **Google Maps turn-by-turn on your Suzuki's dash.** If your bike or scooter
-has **Suzuki Ride Connect**, Zuki Nav puts the next turn, the distance to it
+has **Suzuki Ride Connect**, Zuki Nav shows the next turn, the distance to it
 and your arrival time on the dash, straight from the Google Maps you already
-use. Along the way it keeps a diary of every ride, watches your engine
-temperature, learns your real fuel range and handles calls so you don't have
-to touch the phone.
+use. It also keeps a diary of your rides, watches your engine temperature,
+learns your real fuel range and handles calls so you don't have to touch your
+phone.
 
 Free, open source, no account, no ads. Everything stays on your phone.
 
@@ -14,6 +14,28 @@ Free, open source, no account, no ads. Everything stays on your phone.
 
 Unofficial and not affiliated with Suzuki. Use at your own risk, and don't
 fiddle with your phone while riding.
+
+## What it does
+
+- **Google Maps on your dash.** Real Maps guidance with live traffic and
+  reroutes. Nothing new to learn.
+- **Calls and messages.** See who's calling or messaging on the dash. Decline
+  unknown callers, send a "riding, will call back" reply on WhatsApp, and keep
+  bank and OTP texts off the dash.
+- **A diary of every ride.** Distance from your bike's own trip meter, time,
+  speeds, stops, a map of the route and your parked spot. A chai break doesn't
+  cut a ride in two.
+- **Engine temperature.** Shown live, with **WARMED UP** and **ENGINE HOT**
+  alerts on the dash.
+- **Fuel range that learns.** It works out how far each fuel bar really takes
+  you, so the range gets better with every tank.
+- **Share your ride.** Turn any ride into a route poster for Instagram or
+  WhatsApp.
+- **Easy on the battery.** With **Wake On Ignition** the app doesn't run at
+  all while the bike is parked.
+- **Private.** Nothing leaves your phone except update checks and place names
+  for your trips. A backup after every ride goes to your own Google Drive or
+  Downloads folder.
 
 ## Screenshots
 
@@ -49,86 +71,77 @@ Real screens from a phone connected to a Gixxer SF 250. Every number came from t
   </tr>
 </table>
 
-## Here's what we do differently
+## Which bikes work
 
-- **The Maps you already use.** Real Google Maps guidance on the dash, with
-  its live traffic, reroutes and your saved places. Nothing new to learn.
-- **Every Ride Connect model.** Gixxer, Gixxer 250, V-Strom SX, Access,
-  Burgman Street and Avenis, and also the TFT editions and the e-ACCESS.
-- **Trips that understand a day out.** A chai break or a fuel stop doesn't
-  chop your ride into pieces. With a Maps route open, your ride stays one
-  ride even through a long lunch. Stops are listed with where and how long,
-  and a long jam is told apart from a red light.
-- **Your ride as a poster.** Every ride's route turns into a Strava-style
-  map doodle, coloured by speed, with your distance, speeds and engine
-  temperature on it. Make it see-through to drop over your own photo, then
-  share it to Instagram or WhatsApp or save it, in one tap.
-- **Distance from the bike itself.** Trip distance comes from your bike's own
-  trip meter, so it matches the dash, not a phone GPS guess.
-- **Engine temperature you can act on.** The dash sends it but nothing showed
-  it. Zuki Nav shows it live, keeps a 30-minute graph, and can flash
-  **WARMED UP** and **ENGINE HOT** on the dash.
-- **Calls handled for you.** Unknown numbers can be declined while you ride
-  (a second call from the same number still rings through), WhatsApp chats
-  can get an automatic "riding, will call back" reply, and bank and OTP
-  SMS can be kept off the dash.
-- **Range that learns your bike.** It works out how many km you really get
-  from each fuel bar, so the range left gets better with every tank.
-- **Easy on the battery.** Between turns the phone is left to sleep, GPS
-  shares what Google Maps already gets, and with **Wake On Ignition** the
-  app doesn't even run while the bike is parked.
-- **Updates inside the app**, and a **backup after every ride** to your own
-  Google Drive or Downloads folder.
+Any bike or scooter that works with Suzuki Ride Connect in India: Gixxer,
+Gixxer SF, Gixxer 250 and SF 250, V-Strom SX, Access (including the TFT
+edition and e-ACCESS), Burgman Street (including EX and TFT) and Avenis.
 
-## On the ride
+The author rides a Gixxer SF 250, and that's the only bike it has been tested
+on so far. If you try another model, please share how it went. Bikes sold
+outside India use other connectivity systems and aren't supported.
 
-- **Turn arrows on the dash**: the arrow, the distance to the turn, your
-  ETA and the distance left, kept up to date several times a second.
-- **Calls**: incoming, answered and missed calls (phone and WhatsApp) with
-  the caller's name, as saved in your contacts.
-- **Messages**: new WhatsApp messages and SMS with the sender's name and how
-  many are unread. **Skip Business SMS** keeps bank, OTP and promo
-  messages off the dash.
-- **Reject Unknown Callers** (optional): declines calls from numbers not in
-  your contacts, only while riding or always. **Allow Repeat Callers** lets a
-  second call within 5 minutes ring through, in case it's urgent. The dash can
-  show **REJECTED** so you know it happened.
-- **Auto-Reply** (optional): answers WhatsApp chats with your own message
-  while you ride. Choose contacts only, and how often the same chat gets a
-  reply (every 15 or 30 minutes, or once per ride). Group chats are skipped.
-- **Greeting**: the dash welcomes you by name when you switch on, with an
-  optional spin of the compass needle.
-- **Speed Alert**: sets the dash's own speed warning.
-- **Engine alerts**: **WARMED UP** once the engine reaches your warm-up
-  temperature, and **ENGINE HOT** when it reaches your limit, again every
-  5 minutes while it stays hot.
-- **The Ride tab**: a live copy of your dash on the phone, with the next
-  turn, speed, fuel, engine temperature, ODO and both trip meters, the ride
-  in progress and this month's totals.
+## Getting started
 
-## After the ride
+1. Install the APK from the [latest release](https://github.com/th4rv4/Zuki_Nav/releases/latest).
+2. Open Zuki Nav and follow the setup screen:
+   - **Nearby Devices** and **Notification Access**. This is how it reads
+     Google Maps, calls and messages. Nothing else is needed for them.
+   - **Contacts** (optional): shows callers by the name you saved them under.
+     Read on the phone only.
+   - **Remove Suzuki Ride Connect.** The dash talks to one app at a time, and
+     Suzuki's app can take it back mid-ride. Setup has an Uninstall button.
+   - **Your Name** for the greeting (optional).
+3. Switch the ignition on, pick your bike from the list and tap **Finish Setup**.
+4. Start a route in Google Maps and ride.
 
-- **Trips**: every ride is saved with its distance, riding and stationary
-  time, average and top speed, engine temperature and the ODO at start and
-  end. Rename, star, share or delete them.
-- **How rides are split** (in plain words):
-  - The ride goes on as long as the bike is switched on, even standing
-    still.
-  - Switch off for under 10 minutes and you're still on the same ride; the
-    break shows as a stop.
-  - With a Google Maps route open, the ride waits up to 2 hours, so a long
-    lunch on a trip stays one ride. Reaching your destination or closing the
-    route brings back the 10 minutes.
-  - Switched off for 2 minutes or more, or standing still for 5 minutes or
-    more (a long jam), counts as a **stop**. Red lights are just stationary
-    time.
+Good to know:
+- Turn on **Wake On Ignition** (Settings, Android 12 and newer) so Android
+  wakes the app when you switch on, and nothing runs while you're parked.
+- Allow location **all the time** if you want trips with start and end places,
+  routes and your parked spot. The ride ends with the phone in your pocket.
+- If the dash shows nothing, check that the bike isn't paired in your phone's
+  Bluetooth settings. The Ride tab tells you if it is.
+
+## Using it
+
+### On the ride
+
+- **Turn arrows** on the dash, with the distance to the turn, your arrival
+  time and the distance left.
+- **Calls and messages** with the name from your contacts. **Skip Business
+  SMS** keeps bank, OTP and promo texts off the dash.
+- **Reject Unknown Callers** (optional): declines numbers not in your contacts,
+  while riding or always. **Allow Repeat Callers** lets a second call within
+  5 minutes ring through, in case it's urgent.
+- **Auto-Reply** (optional): answers WhatsApp chats with your own message while
+  you ride. Pick contacts only, and how often the same chat gets a reply.
+  Group chats are skipped.
+- **Greeting** by name when you switch on, with an optional spinning compass.
+- **Speed Alert** sets the dash's own speed warning.
+- **Engine alerts**: **WARMED UP** at your warm-up temperature, **ENGINE HOT**
+  at your limit, and again every 5 minutes while it stays hot.
+- **The Ride tab** is a live copy of your dash: next turn, speed, fuel, engine
+  temperature, ODO, both trip meters and this month's totals.
+
+### After the ride
+
+- **Trips**: every ride is saved with distance, time, speeds, engine
+  temperature and ODO. Rename, star, share or delete them.
+- **When a ride ends:**
+  - A ride goes on while the bike is switched on, even standing still.
+  - Switch off for under 10 minutes and it's still the same ride. The break
+    shows as a stop.
+  - With a Google Maps route open, a ride waits up to 2 hours, so a long lunch
+    on a trip stays one ride. Reaching your destination or closing the route
+    brings back the 10 minutes.
+  - A stop is 2 minutes or more switched off, or 5 minutes or more standing
+    still (a long jam). Red lights count as plain stationary time.
   - While the bike is off, the Current Ride card shows when the ride will end
-    by itself, and an **End Ride** button if you're done early (with Undo).
-- **Stops**: a timeline of each part of the ride and each stop, marked on
-  the map. Label them Fuel, Chai Break, Food, Photos and so on.
-- **Route maps** (optional): your path drawn on a map, coloured by speed or
-  engine temperature, with the start, end and top speed marked. Works offline.
-- **Share Image**: turns any ride into a ready-to-post route doodle.
+    by itself, and an **End Ride** button (with Undo) if you're done early.
+- **Stops and route maps**: a timeline of the ride, with each stop marked on
+  the map and labelled Fuel, Chai Break, Food and so on. Maps work offline.
+- **Share Image**: turns any ride into a route poster.
 
   <table>
     <tr>
@@ -137,56 +150,98 @@ Real screens from a phone connected to a Gixxer SF 250. Every number came from t
     </tr>
   </table>
 
-  - **Background**: Transparent (a sticker for your own photo or story),
-    Dark or Light.
-  - **Line**: your accent colour, coloured by speed, or plain white.
-  - **Stats**: pick any of Distance, Time, Avg Speed, Top Speed and Max
-    Engine Temp, and add the trip name.
-  - **Share** straight to Instagram, WhatsApp and the like, or **Save** it to
-    your gallery. Your choices are remembered for next time.
-- **Month Recap**: at the start of each month, a card with last month's
-  km, rides and riding time, ready to share.
-- **Merge With Next Ride**: joins two rides into one if you ever need to.
-- **Parked Spot**: where the bike was switched off, with walking directions
-  back to it.
+  Pick a **Transparent** (for your own photo), Dark or Light background, a
+  line colour, and which stats to show. Then **Share** to Instagram or
+  WhatsApp, or **Save** it to your gallery.
+- **Month Recap**: a shareable card with last month's km, rides and riding time.
+- **Merge With Next Ride** joins two rides into one.
+- **Parked Spot**: where the bike was switched off, with walking directions back.
 
-## Your bike
+## How the app behaves
 
-- **Fuel**: Zuki Nav notices a refill when the fuel bars go up and asks for
-  the litres and amount paid (both optional). It works out mileage and cost
-  per km, and the range left from what each bar really gives you.
-- **Thermals**: the engine temperature on a cold-to-hot gauge, a graph of
-  the last 30 minutes, and each ride's highest and average temperature.
-- **Service**: reminders for chain maintenance, general service and your own
-  jobs, every so many km, months, or both, counted from the bike's ODO.
-  A notification comes when one is close and when it's due.
-- **Papers**: keep your PUC, insurance and driving licence (and any other
-  paper) with photos or PDFs, and get a reminder 15 days before one
-  expires and on the day.
-- **Home screen widget**: a small square showing range, fuel bars and ODO,
-  and whether the bike is connected.
+You don't need to do anything for any of this. It's here so nothing surprises
+you.
 
-## Setting up
+### Connecting to the dash
 
-1. Install the APK from the [latest release](https://github.com/th4rv4/Zuki_Nav/releases/latest).
-2. Open Zuki Nav. The setup screen walks you through:
-   - **Nearby Devices** and **Notification Access** (this is how it reads
-     Google Maps, calls and messages; no other permission is needed for them).
-   - **Contacts** (optional): shows callers with the name you saved them
-     under, not the name their SIM is registered to. Read on the phone only.
-   - **Remove Suzuki Ride Connect**: the dash talks to one app at a time, and
-     Suzuki's app can take it back mid-ride. Setup has an Uninstall button.
-   - **Your Name** for the greeting (optional).
-3. Switch the ignition on, pick your bike from the list and tap **Finish Setup**.
-4. Start a route in Google Maps and ride.
+- Switch the ignition on and the app finds the dash by itself, greets you and
+  starts sending. Each connection try gives up after 20 seconds and tries
+  again, a little later each time (2, 4, 8, then every 15 seconds).
+- If the dash goes quiet for 20 seconds while connected, the app drops the
+  link and reconnects.
+- Only one app can talk to the dash at a time. If the dash shows nothing,
+  check that Suzuki Ride Connect isn't installed and the bike isn't paired in
+  your phone's Bluetooth settings.
 
-Tips:
-- **Wake On Ignition** (Settings, Android 12 and newer) lets Android wake
-  Zuki Nav when you switch on, so nothing runs while you're parked.
-- Trips with start and end places, routes and parked spot need location
-  allowed **all the time**, because the ride ends with the phone in your pocket.
-- If the dash shows nothing, check that the bike isn't paired in your
-  phone's Bluetooth settings; the Ride tab tells you if it is.
+### When you park
+
+- **First 5 minutes:** the app keeps trying to reconnect, so a quick stop for
+  chai, fuel or a photo picks up where it left off.
+- **After 5 minutes:** it goes easy on the battery.
+  - With **Wake On Ignition** on (Settings, Android 12 and newer), the app
+    stops itself completely and Android wakes it when you switch the bike on.
+    Nothing runs while you're parked.
+  - Without it, the app waits quietly and checks for the bike about every
+    2 minutes. After an hour it only waits for Android to see the bike.
+- While a Google Maps route is open the app stays awake, because the
+  notification still shows you the way.
+
+### Dash drops out, or you switched off?
+
+The dash looks the same to the app in both cases, so it goes by whether the
+bike was moving:
+
+- **It was moving** (even at a crawl in traffic): the dash dropped out. Your
+  ride carries on and the trip stays in one piece. The app retries every
+  2 seconds for the first minute, then as usual. If the dash isn't back
+  within 5 minutes, it counts as the bike switched off where it dropped.
+- **It was standing still:** the app waits up to a minute and watches your
+  phone's location. If you haven't ridden off, the bike is off: your parked
+  spot is saved and alerts wait for the next ride. The ride itself follows
+  the rules in "When a ride ends" above, so switching on again soon
+  carries on the same ride.
+
+### Alerts while parked
+
+Calls and messages that arrive while the bike is off can't reach the dash.
+They stay on your phone as usual. **Missed While Parked** (Settings, Calls)
+sets whether missed calls and unread messages from while you were parked show
+on the dash at the next ride: Never, 30 Min, 1 Hr or Always.
+
+### Arriving and rerouting
+
+- When Google Maps says you've arrived, the dash shows **DESTINATION REACHED**
+  for about 7 seconds, then goes back to the normal screen.
+- While Google Maps recalculates after a missed turn, the dash shows
+  **RE-ROUTING** instead of an old, wrong arrow.
+
+### Fuel and range
+
+- The bike only tells the app how many of the 6 fuel bars are lit. The app
+  learns how many km each bar lasts while it's connected, so **Range Left**
+  improves with every tank. A **"--"** on the Fuel screen is still the
+  estimate from your tank size.
+- The first bar, the one with the **E**, is the last bar. When it starts
+  **blinking** on the dash, you're on **reserve**, and the app says so on the
+  Ride tab and the Fuel screen.
+- Refuels are noticed on their own when the bars jump back up, and you can
+  add one by hand. Average, Last Tank and Cost per km need two full refills
+  to measure a whole tank between them.
+
+## If something's not working
+
+- **The dash shows nothing.** Make sure Suzuki Ride Connect is uninstalled and
+  the bike isn't paired in your phone's Bluetooth settings.
+- **My ride got split in two.** A ride ends after the bike has been off for
+  10 minutes (up to 2 hours with a Maps route open). See "When a ride ends".
+- **Missed calls didn't show on the dash.** Check **Missed While Parked** in
+  Settings, Calls.
+- **Range shows "--" or "estimate".** The app is still learning. It gets
+  better with every tank, and a full-to-full pair of refills unlocks Average
+  and Cost.
+- **Anything else.** Settings, Troubleshooting has **Dash Test** (try every
+  turn icon on your dash), a view of what's being sent, and the log to share
+  when you report a problem.
 
 ## Settings at a glance
 
@@ -201,10 +256,21 @@ Tips:
 - **Updates**: checks this page for a new version and installs it, if you
   allow it to. That's the only time the app goes online, apart from place
   names for your trips.
-- **Troubleshooting**: Dash Test (try every turn icon on your dash), what's
-  being sent, and the log to share when reporting a problem.
+- **Troubleshooting**: Dash Test, what's being sent, and the log to share.
 
-## For the technically curious
+## Support The Developer
+
+Zuki Nav is free and open source, built in spare time on real rides. If it
+made your trips better, you can support its development with a UPI tip:
+
+**UPI ID: `atharvaagnihotri@upi`**
+
+Paste it into GPay, PhonePe, Paytm or any UPI app, or use **Pay With UPI**
+on the [website](https://th4rv4.github.io/Zuki_Nav/#support) or in the
+app (Settings > About & Support) from your phone. Stars, bug reports and test results from other models help just as
+much.
+
+## For developers
 
 Suzuki Ride Connect only navigates with Mappls. Zuki Nav reads the guidance
 notification Google Maps already shows and sends it to the cluster over
@@ -247,7 +313,7 @@ An unknown code still works: the family letter picks the checksum and layout.
 Status: frame bytes are verified against the Suzuki app's own code for every
 model above, but no model has been tested on a real bike yet. The author's
 own bike is a Gixxer SF 250. Reports from other models are welcome,
-especially results from **Icon Test → Cycle All**.
+especially results from **Dash Test → Cycle All**.
 
 ### How the turn arrow is chosen
 
@@ -330,18 +396,6 @@ update/     in-app updates from GitHub releases
 widget/     home screen widget
 ui/         screens (Ride, Trips, Dash Test, Settings, Setup), themes and shared components
 ```
-
-## Support The Developer
-
-Zuki Nav is free and open source, built in spare time on real rides. If it
-made your trips better, you can support its development with a UPI tip:
-
-**UPI ID: `atharvaagnihotri@upi`**
-
-Paste it into GPay, PhonePe, Paytm or any UPI app, or use **Pay With UPI**
-on the [website](https://th4rv4.github.io/Zuki_Nav/#support) or in the
-app (Settings > About & Support) from your phone. Stars, bug reports and test results from other models help just as
-much.
 
 ## License
 
