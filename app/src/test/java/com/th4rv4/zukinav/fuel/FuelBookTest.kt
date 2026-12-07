@@ -106,8 +106,8 @@ class FuelBookTest {
     @Test fun rangeFromTankSizeUntilLearned() {
         val s = FuelState(gaugeBars = 6, lastOdoKm = 1000, segBar = 6, segStartKm = 1000, segClean = true)
         val r = FuelBook.range(s, 1000, sf250, FuelBook.mileage(emptyList()))!!
-        // 12 L at 35 km/l.
-        assertEquals(420, r.km)
+        // 12 L at 35 km/l: six bars of 10/6 L and the 2 L reserve.
+        assertTrue(kotlin.math.abs(r.km - 420) <= 1)
         assertTrue(r.estimate)
     }
 
@@ -116,9 +116,33 @@ class FuelBookTest {
         val s = FuelState(bars = learned, gaugeBars = 3, lastOdoKm = 1000, segBar = 3, segStartKm = 980, segClean = true)
         val m = FuelBook.mileage(listOf(Refill(1, 0, 1, 6, litres = 10.0, full = true), Refill(2, 350, 1, 6, litres = 10.0, full = true)))
         val r = FuelBook.range(s, 1000, sf250, m)!!
-        // 40 km left on bar 3, 60 on bar 2, reserve 2 L x 35 km/l on bar 1.
-        assertEquals(40 + 60 + 70, r.km)
+        // 40 km left on bar 3, 60 each on bars 2 and 1, reserve 2 L x 35 km/l at E.
+        assertEquals(40 + 60 + 60 + 70, r.km)
         assertFalse(r.estimate)
         assertNotNull(m.average)
+    }
+
+    @Test fun blinkingEIsTheReserveAndBarOneIsLearned() {
+        // Bar 1 lasted 50 km, then E started blinking (the dash sends 0 bars).
+        val (s, _) = ride(FuelState(), 1000 to 2, *hold(1000, 2), 1050 to 2, *hold(1050, 1), 1100 to 1, *hold(1100, 0))
+        assertEquals(50.0, s.bars[1].average!!, 0.0)
+        assertEquals(0, s.gaugeBars)
+        // Just reached E: the whole reserve is left, 2 L x 35 km/l.
+        val m = FuelBook.mileage(emptyList())
+        assertEquals(70, FuelBook.range(s, 1100, sf250, m)!!.km)
+        // 20 km into it: 50 km left, and always an estimate.
+        val r = FuelBook.range(s, 1120, sf250, m)!!
+        assertEquals(50, r.km)
+        assertTrue(r.estimate)
+        // Never shows nothing while the bike is still running on the reserve.
+        assertTrue(FuelBook.range(s, 1500, sf250, m)!!.km > 0)
+    }
+
+    @Test fun refillFromBlinkingEIsDetected() {
+        val (s, refills) = ride(FuelState(), 1000 to 0, *hold(1000, 0), *hold(1005, 6))
+        assertEquals(1, refills.size)
+        assertEquals(0, refills[0].barsBefore)
+        assertEquals(6, refills[0].barsAfter)
+        assertEquals(6, s.gaugeBars)
     }
 }

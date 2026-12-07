@@ -100,7 +100,7 @@ class FuelScreen(host: MainActivity) : Screen(host) {
         val barsCard = ui.card(
             ui.text("km Per Bar", 14f, Palette.TEXT, Ui.Weight.MEDIUM),
             barsRow,
-            ui.text("Learned while the app is connected. \"--\" is still the estimate from the tank size; Bar 1 is the reserve.", 11f, Palette.MUTED),
+            ui.text("Learned while the app is connected. \"--\" is still the estimate from the tank size; Reserve starts when E blinks.", 11f, Palette.MUTED),
             gapDp = 10,
         )
         val note = ui.infoNote("How Accurate Is This?") { host.showInfo("How Accurate Is This?", ACCURACY_NOTE) }
@@ -145,9 +145,10 @@ class FuelScreen(host: MainActivity) : Screen(host) {
         rangeText.text = FuelFormat.range(range)
         rangeText.post { gradientText(rangeText) }
         val bars = state.gaugeBars
-        val learnedBars = (2..FuelBook.MAX_BARS).count { state.bars[it].samples > 0 }
+        val learnedBars = (1..FuelBook.MAX_BARS).count { state.bars[it].samples > 0 }
         rangeNote.text = when {
             bars == null -> "Turn the ignition on with the app connected to read the fuel gauge"
+            bars == 0 -> "E is blinking · Reserve, refuel soon"
             range?.estimate == true -> "$bars of ${FuelBook.MAX_BARS} bars · Estimate, still learning"
             else -> "$bars of ${FuelBook.MAX_BARS} bars · learned from $learnedBars bars"
         }
@@ -160,7 +161,7 @@ class FuelScreen(host: MainActivity) : Screen(host) {
 
         for (i in 0 until FuelBook.MAX_BARS) {
             val bar = FuelBook.MAX_BARS - i
-            val avg = if (bar >= 2) state.bars[bar].average else null
+            val avg = state.bars[bar].average
             barCells[i].text = avg?.let { it.toInt().toString() } ?: "--"
             barCells[i].setTextColor(if (avg == null) Palette.MUTED else Palette.TEXT)
         }

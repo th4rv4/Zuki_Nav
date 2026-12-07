@@ -214,11 +214,16 @@ object FuelBook {
         return amount / perLitre
     }
 
-    /** Km a full bar [b] lasts: learned if seen, else from the tank size. */
+    /**
+     * Km a full bar [b] lasts: learned if seen, else from the tank size.
+     * Bar 0 is the reserve: the gauge shows 0 bars while E blinks, and the
+     * litres left then are the model's Reserve. It never runs out while the
+     * app is watching, so it is never learned. Bars 1..6 share the rest.
+     */
     fun kmForBar(s: FuelState, b: Int, spec: FuelSpec, kmpl: Double): Double {
-        val learned = if (b in 2..MAX_BARS) s.bars[b].average else null
+        val learned = if (b in 1..MAX_BARS) s.bars[b].average else null
         if (learned != null) return learned
-        val litres = if (b <= 1) spec.reserveLitres else (spec.tankLitres - spec.reserveLitres) / (MAX_BARS - 1)
+        val litres = if (b <= 0) spec.reserveLitres else (spec.tankLitres - spec.reserveLitres) / MAX_BARS
         return litres * kmpl
     }
 
@@ -228,13 +233,13 @@ object FuelBook {
      */
     fun range(s: FuelState, odoKm: Int, spec: FuelSpec, mileage: Mileage): Range? {
         val bars = s.gaugeBars ?: return null
-        if (bars <= 0) return Range(0, true)
         val kmpl = mileage.average ?: spec.defaultKmpl
         val current = kmForBar(s, bars, spec, kmpl)
         val used = if (s.segClean && s.segBar == bars) (odoKm - s.segStartKm).toDouble() else current / 2
         var km = max(current - used, current * 0.1)
-        for (b in 1 until bars) km += kmForBar(s, b, spec, kmpl)
-        val estimate = mileage.average == null || (2..bars).any { s.bars[it].samples == 0 }
+        for (b in 0 until bars) km += kmForBar(s, b, spec, kmpl)
+        // The reserve (bar 0) is always an estimate, so only the bars above it count here.
+        val estimate = bars == 0 || mileage.average == null || (1..bars).any { s.bars[it].samples == 0 }
         return Range(km.toInt(), estimate)
     }
 }
