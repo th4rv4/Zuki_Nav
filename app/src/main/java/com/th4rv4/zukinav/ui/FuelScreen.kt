@@ -90,7 +90,7 @@ class FuelScreen(host: MainActivity) : Screen(host) {
 
         val barsRow = LinearLayout(ui.ctx).apply { orientation = LinearLayout.HORIZONTAL }
         for (i in 0 until FuelBook.MAX_BARS) {
-            val bar = FuelBook.MAX_BARS - i
+            val bar = i + 1
             barsRow.addView(
                 ui.vstack(2, barCells[i].apply { gravity = Gravity.CENTER }, cap("Bar $bar").apply { gravity = Gravity.CENTER })
                     .apply { gravity = Gravity.CENTER_HORIZONTAL },
@@ -160,7 +160,7 @@ class FuelScreen(host: MainActivity) : Screen(host) {
         chartCard.visibility = if (spec != null && mileage.perTank.isNotEmpty()) View.VISIBLE else View.GONE
 
         for (i in 0 until FuelBook.MAX_BARS) {
-            val bar = FuelBook.MAX_BARS - i
+            val bar = i + 1
             val avg = state.bars[bar].average
             barCells[i].text = avg?.let { it.toInt().toString() } ?: "--"
             barCells[i].setTextColor(if (avg == null) Palette.MUTED else Palette.TEXT)
