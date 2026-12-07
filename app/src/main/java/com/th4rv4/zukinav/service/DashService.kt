@@ -344,7 +344,14 @@ class DashService : Service(), ClusterLink.Listener {
                     } else if (prefs.autoConnect && instance != null) {
                         // 2 s, 4 s, 8 s, then every 15 s while the bike is off;
                         // in battery-saving mode straight on to the next step.
-                        val delay = if (isSaving()) 500L else minOf(2_000L shl retries.coerceAtMost(3), 15_000L)
+                        // A dash lost while riding is a dropped connection, not the bike
+                        // off: for the first minute retry every 2 s instead.
+                        val quick = TripLog.dashLost && System.currentTimeMillis() - lostAt < DropJudge.LOST_QUICK_MS
+                        val delay = when {
+                            isSaving() -> 500L
+                            quick -> 2_000L
+                            else -> minOf(2_000L shl retries.coerceAtMost(3), 15_000L)
+                        }
                         retries++
                         if (!isSaving()) AppLog.d("Dash", "Reconnecting in ${delay / 1000} s")
                         main.postDelayed({ connectIfNeeded() }, delay)
@@ -456,7 +463,7 @@ class DashService : Service(), ClusterLink.Listener {
         dropLng = j.dropLng
         when (j.verdict) {
             DropJudge.Verdict.DASH_LOST -> {
-                AppLog.d("Dash", "Dash dropped while riding (${j.reason}): the ride goes on, reconnecting every 15 s")
+                AppLog.d("Dash", "Dash dropped while riding (${j.reason}): the ride goes on, reconnecting every 2 s for a minute")
                 TripLog.onDashLost(this)
                 // Back to quick retries, whatever the backoff had reached.
                 lostAt = System.currentTimeMillis()

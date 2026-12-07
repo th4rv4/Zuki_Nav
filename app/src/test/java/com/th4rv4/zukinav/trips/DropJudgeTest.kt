@@ -27,6 +27,15 @@ class DropJudgeTest {
         assertEquals(DropJudge.Verdict.DASH_LOST, DropJudge(0, lastDashKmh = 42).verdict)
     }
 
+    @Test fun dashSaidCreepingWhenItDropped() {
+        // Crawling in traffic still counts as moving: nobody switches off while rolling.
+        assertEquals(DropJudge.Verdict.DASH_LOST, DropJudge(0, lastDashKmh = 3).verdict)
+    }
+
+    @Test fun dashSaidStoppedWhenItDropped() {
+        assertEquals(DropJudge.Verdict.WAITING, DropJudge(0, lastDashKmh = 0).verdict)
+    }
+
     @Test fun riderStillMovingOnGps() {
         // The 10:39 drop: no recent dash speed, but the phone keeps going.
         val j = DropJudge(0, lastDashKmh = null)
