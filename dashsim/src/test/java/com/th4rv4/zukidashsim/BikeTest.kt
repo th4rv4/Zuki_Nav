@@ -76,4 +76,30 @@ class BikeTest {
         // 3000+ km of riding never gets more than about 70 km from home.
         assertTrue("got $farthest km away", farthest < 90)
     }
+
+    @Test fun followsARoadAndStopsAtTheEnd() {
+        val b = running().apply { fuelL = 1_000.0 }
+        // About 1.1 km north, then 1.1 km east.
+        val road = listOf(30.0 to 77.0, 30.01 to 77.0, 30.01 to 77.0115)
+        b.followRoad(road)
+        assertEquals(30.0, b.lat, 1e-9)
+        assertEquals(0.0, b.headingDeg, 1.0)
+        assertTrue(b.onRoad)
+        b.targetKmh = 40
+        var turnedEast = false
+        repeat(600) {
+            b.step(1_000)
+            if (b.headingDeg in 80.0..100.0) turnedEast = true
+        }
+        assertTrue("never turned east", turnedEast)
+        assertTrue(b.roadDone)
+        assertFalse(b.onRoad)
+        assertEquals(30.01, b.lat, 1e-9)
+        assertEquals(77.0115, b.lng, 1e-9)
+        // The rider stops at the end of the road.
+        assertEquals(0, b.targetKmh)
+        // Back on the loop afterwards.
+        b.leaveRoad()
+        assertFalse(b.roadDone)
+    }
 }

@@ -56,11 +56,17 @@ The adb controls can also be used by hand:
         --es cmd call --es caller saved --es end missed --ei secs 15
 
 Zuki Dash Sim: `ignition on|off`, `engine on|off`, `speed <km/h>`,
-`timex 1|10|60`, `skip`, `drop`, `silent on|off`, `fuel <litres>`.
+`timex 1|10|60`, `skip`, `drop`, `silent on|off`, `fuel <litres>`,
+`route <lat,lng/lat,lng/...>` (ride that road instead of the loop, and stop at its
+end) and `routeoff`.
 Zuki Sim: `call` (caller saved|unknown|cnap|whatsapp, end
 missed|answered|rejected, secs), `hangup`, `message` (from
 saved|unknown|group|own, app whatsapp|sms), `clear`, `parked` (value
 never|30|60|always, for calls|messages), `status`, and
 `stopsearch` (as tapping Stop Searching For Bike), `connect` (as tapping Connect).
+
+`navtest.sh` (`START=lat,lng DEST=lat,lng bash dashsim/navtest.sh`) rides a real
+Google Maps route with made-up GPS, turns off it to force a re-route, then
+arrives, and checks the dash got Rerouting and Arrived.
 
 Zuki Sim also has the same calls and messages under Settings › Fake Alerts.

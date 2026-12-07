@@ -212,6 +212,17 @@ class MainActivity : Activity(), DashPeripheral.Events {
                 bike.fuelL = l.coerceIn(0.0, Bike.TANK_L)
                 fuelBar.progress = (bike.fuelL * 10).toInt()
             }
+            "route" -> {
+                // Points as lat,lng separated by /, e.g. 32.1,76.3/32.2,76.4
+                val points = value.orEmpty().split('/').mapNotNull { p ->
+                    val (la, ln) = p.split(',').takeIf { it.size == 2 } ?: return@mapNotNull null
+                    (la.toDoubleOrNull() ?: return@mapNotNull null) to (ln.toDoubleOrNull() ?: return@mapNotNull null)
+                }
+                if (points.size < 2) return "route needs at least two lat,lng points separated by /"
+                bike.followRoad(points)
+                log("Following a road of ${points.size} points")
+            }
+            "routeoff" -> bike.leaveRoad()
             "mark" -> log("==== ${value.orEmpty()} ====")
             else -> return "unknown command $cmd"
         }
@@ -233,6 +244,9 @@ class MainActivity : Activity(), DashPeripheral.Events {
             "engineC=${Math.round(bike.engineC)}",
             "fuelL=${"%.1f".format(Locale.US, bike.fuelL)}",
             "odo=${bike.odoKm.toLong()}",
+            "lat=${"%.5f".format(Locale.US, bike.lat)}",
+            "lng=${"%.5f".format(Locale.US, bike.lng)}",
+            "road=${if (bike.roadDone) "done" else if (bike.onRoad) "following" else "none"}",
             "rideTime=$rideTime",
             "shown=${shown.entries.joinToString(" | ") { "${it.key}: ${it.value}" }}",
         )

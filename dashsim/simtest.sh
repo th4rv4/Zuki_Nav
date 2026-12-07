@@ -232,6 +232,7 @@ case "$STATUS" in *mock=off*)
         *) say "  Zuki Sim isn't the mock location app: no made-up GPS, so drops are judged without it" ;;
     esac ;;
 esac
+dash routeoff   # a road left over from navtest.sh would hold the bike still
 adb -s "$POCO" logcat -b crash -c 2>/dev/null
 adb -s "$REALME" logcat -b crash -c 2>/dev/null
 mark 1
