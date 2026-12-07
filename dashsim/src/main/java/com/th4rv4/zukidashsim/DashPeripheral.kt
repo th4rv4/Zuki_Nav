@@ -15,6 +15,7 @@ import android.bluetooth.le.AdvertiseCallback
 import android.bluetooth.le.AdvertiseData
 import android.bluetooth.le.AdvertiseSettings
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -68,6 +69,9 @@ class DashPeripheral(context: Context, private val events: Events) {
         // Bluetooth still going off or on: this runs again when it's done.
         if (resetting) return
         val a = adapter ?: return events.log("This phone has no Bluetooth")
+        if (Build.VERSION.SDK_INT >= 31 &&
+            ctx.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) return events.log("Allow Nearby Devices for Zuki Dash Sim first")
         if (!a.isEnabled) {
             if (resetting) return
             resetting = true

@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -60,7 +61,11 @@ class Checklist(
     private fun items(): List<Item> {
         val a = adapter
         val on = a?.isEnabled == true
-        if (on) {
+        // Right after install the Bluetooth permission isn't granted yet (it is
+        // asked for once the screen is up), and reading the name without it throws.
+        val canRead = Build.VERSION.SDK_INT < 31 ||
+            host.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        if (on && canRead) {
             lastName = a?.name
             lastAdvertise = a?.isMultipleAdvertisementSupported == true && a?.bluetoothLeAdvertiser != null
         }
