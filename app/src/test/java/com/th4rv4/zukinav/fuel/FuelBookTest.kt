@@ -145,4 +145,18 @@ class FuelBookTest {
         assertEquals(6, refills[0].barsAfter)
         assertEquals(6, s.gaugeBars)
     }
+
+    @Test fun stripFollowsTheGauge() {
+        // Full tank: every piece lit, the E bar (piece 1) steady and not in reserve.
+        assertTrue((1..FuelBook.MAX_BARS).all { FuelBook.segmentLit(6, it) })
+        assertFalse(FuelBook.reserveLit(6))
+        // Three bars: the first three lit, the rest empty.
+        assertEquals(listOf(true, true, true, false, false, false), (1..6).map { FuelBook.segmentLit(3, it) })
+        // 0 bars: the E bar blinks (reserve), no piece lit steadily.
+        assertTrue((1..6).none { FuelBook.segmentLit(0, it) })
+        assertTrue(FuelBook.reserveLit(0))
+        // Nothing read yet: nothing lit.
+        assertTrue((1..6).none { FuelBook.segmentLit(null, it) })
+        assertFalse(FuelBook.reserveLit(null))
+    }
 }

@@ -3,8 +3,10 @@ package com.th4rv4.zukinav.ui
 import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.CornerPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.view.Gravity
@@ -42,6 +44,16 @@ class FuelScreen(host: MainActivity) : Screen(host) {
         gravity = Gravity.CENTER
         setTextColor(Palette.TEXT)
     }
+    private val reserveBanner = ui.text("", 13f, Palette.TEXT).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = ui.dp(8).toFloat()
+            setColor(0x33FF5A4E)
+            setStroke(ui.dp(1), 0xFFFF5A4E.toInt())
+        }
+        visibility = View.GONE
+    }
     private val rangeNote = ui.text("", 12f, Palette.MUTED).apply { gravity = Gravity.CENTER }
     private val average = number(20f)
     private val lastTank = number(20f)
@@ -49,6 +61,8 @@ class FuelScreen(host: MainActivity) : Screen(host) {
     private val chart = KmplBarsView(ui.ctx)
     private val chartCard: LinearLayout
     private val barCells = List(FuelBook.MAX_BARS) { number(16f) }
+    // Piece 1 is the E bar, as on the dash: steady while it is just the last bar, in reserve when it blinks.
+    private val segCells = List(FuelBook.MAX_BARS) { GaugeCellView(ui.ctx, isE = it == 0) }
     private val refillList = ui.vstack(0)
     private val refillCard: LinearLayout
     private val empty = ui.text(
@@ -88,18 +102,21 @@ class FuelScreen(host: MainActivity) : Screen(host) {
         // The card gives its children wrap-content height; the chart needs a fixed one.
         chart.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(80))
 
+        // One strip across the card like the dash's fuel gauge: the E bar (bar 1),
+        // then five slanted segments, each lit while the gauge shows that bar.
         val barsRow = LinearLayout(ui.ctx).apply { orientation = LinearLayout.HORIZONTAL }
         for (i in 0 until FuelBook.MAX_BARS) {
-            val bar = i + 1
-            barsRow.addView(
-                ui.vstack(2, barCells[i].apply { gravity = Gravity.CENTER }, cap("Bar $bar").apply { gravity = Gravity.CENTER })
-                    .apply { gravity = Gravity.CENTER_HORIZONTAL },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+            val column = ui.vstack(
+                2,
+                segCells[i],
+                barCells[i].apply { gravity = Gravity.CENTER },
             )
+            barsRow.addView(column, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
         val barsCard = ui.card(
             ui.text("km Per Bar", 14f, Palette.TEXT, Ui.Weight.MEDIUM),
             barsRow,
+            reserveBanner,
             ui.text("Learned while the app is connected. \"--\" is still the estimate from the tank size; Reserve starts when E blinks.", 11f, Palette.MUTED),
             gapDp = 10,
         )
@@ -148,7 +165,7 @@ class FuelScreen(host: MainActivity) : Screen(host) {
         val learnedBars = (1..FuelBook.MAX_BARS).count { state.bars[it].samples > 0 }
         rangeNote.text = when {
             bars == null -> "Turn the ignition on with the app connected to read the fuel gauge"
-            bars == 0 -> "E is blinking · Reserve, refuel soon"
+            bars == 0 -> "0 of ${FuelBook.MAX_BARS} bars"
             range?.estimate == true -> "$bars of ${FuelBook.MAX_BARS} bars · Estimate, still learning"
             else -> "$bars of ${FuelBook.MAX_BARS} bars · learned from $learnedBars bars"
         }
@@ -159,8 +176,13 @@ class FuelScreen(host: MainActivity) : Screen(host) {
         chart.set(mileage.perTank.takeLast(8))
         chartCard.visibility = if (spec != null && mileage.perTank.isNotEmpty()) View.VISIBLE else View.GONE
 
+        segCells[0].reserve = FuelBook.reserveLit(bars)
+        // The E bar is blinking on the dash: say so in words under the strip.
+        reserveBanner.visibility = if (FuelBook.reserveLit(bars)) View.VISIBLE else View.GONE
+        reserveBanner.text = "Bike On Reserve • Refuel Soon" + (range?.let { " about ${it.km} km left" } ?: "")
         for (i in 0 until FuelBook.MAX_BARS) {
             val bar = i + 1
+            segCells[i].lit = FuelBook.segmentLit(bars, bar)
             val avg = state.bars[bar].average
             barCells[i].text = avg?.let { it.toInt().toString() } ?: "--"
             barCells[i].setTextColor(if (avg == null) Palette.MUTED else Palette.TEXT)
@@ -412,5 +434,76 @@ class KmplBarsView(ctx: Context) : View(ctx) {
             canvas.drawRoundRect(rect, 4 * d, 4 * d, paint)
             canvas.drawText(FuelFormat.kmpl(v), left + w / 2, barTop - 3 * d, label)
         }
+    }
+}
+
+/**
+ * One piece of the fuel strip, drawn like the dash's gauge: a slanted segment,
+ * or the E bar (bar 1). Filled while [lit]; the E bar also shows red while
+ * [reserve], the blinking last bar. An outline otherwise.
+ */
+class GaugeCellView(ctx: Context, private val isE: Boolean) : View(ctx) {
+    private val d = ctx.resources.displayMetrics.density
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { pathEffect = CornerPathEffect(3 * d) }
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = d
+        pathEffect = CornerPathEffect(3 * d)
+    }
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = DashFonts.numbers
+        textSize = 13 * d
+    }
+    private val path = Path()
+    private val box = RectF()
+
+    var lit = false
+        set(v) {
+            if (field != v) {
+                field = v
+                invalidate()
+            }
+        }
+
+    /** Only for the E bar: the gauge reads 0 bars, the last bar blinking. */
+    var reserve = false
+        set(v) {
+            if (field != v) {
+                field = v
+                invalidate()
+            }
+        }
+
+    /** 24 dp tall unless the parent says otherwise, so it shows inside a wrap-content column. */
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        setMeasuredDimension(getDefaultSize(suggestedMinimumWidth, widthSpec), resolveSize((24 * d).toInt(), heightSpec))
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val warn = isE && reserve
+        val on = lit || warn
+        fill.color = if (warn) Palette.DANGER else Palette.TEXT
+        line.color = if (on) fill.color else Palette.MUTED
+        val m = 4 * d
+        if (isE) {
+            box.set(m, d / 2, w - m, h - d / 2)
+            if (on) canvas.drawRoundRect(box, 4 * d, 4 * d, fill)
+            canvas.drawRoundRect(box, 4 * d, 4 * d, line)
+            label.color = if (on) Palette.SHEET else Palette.TEXT
+            canvas.drawText("E", w / 2, h / 2 - (label.ascent() + label.descent()) / 2, label)
+            return
+        }
+        val slant = h * 0.25f
+        path.reset()
+        path.moveTo(m, h - d / 2)
+        path.lineTo(w - m - slant, h - d / 2)
+        path.lineTo(w - m, d / 2)
+        path.lineTo(m + slant, d / 2)
+        path.close()
+        if (lit) canvas.drawPath(path, fill)
+        canvas.drawPath(path, line)
     }
 }
