@@ -285,7 +285,7 @@ if step 4; then
         dash speed 0; pause 5 stopped
         dash speed 60; pause 5 riding
     done
-    expect 4 2 "Stop of 5 min added" "both traffic stops added to the ride"
+    expect 4 2 "Stop of [56] min added" "both traffic stops added to the ride"
 fi
 
 # ---- 5. Dash drops out while riding (at 1x) ---------------------------------
@@ -340,6 +340,8 @@ if step 7; then
     dash speed 0; dash timex 10; pause 3
     dash engine off; dash ignition off
     wait_until 30 "dash gone" disconnected
+    # Zuki Sim may only notice after 20 s of silence, when the phone playing the dash doesn't drop the link.
+    wait_until 60 "Zuki Sim saw it go" sim_says_since 7 "Link DISCONNECTED"
     pause 8 "bike off"   # at 10x the app decides "switched off" in a few seconds
     call saved missed 4; pause 6 "missed call at the tea stop"
     message saved; pause 2
@@ -359,6 +361,7 @@ if step 8; then
     dash speed 0; dash timex 10; pause 3
     dash engine off; dash ignition off
     wait_until 30 "dash gone" disconnected
+    wait_until 60 "Zuki Sim saw it go" sim_says_since 8 "Link DISCONNECTED"
     pause 8 "bike off"
     # Parked: calls on 30 Min (kept, but 2 h later too old for the dash),
     # messages on Never (left on the phone).

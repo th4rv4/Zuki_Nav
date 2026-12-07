@@ -85,8 +85,13 @@ class DropJudge(
         /** Without location the dash's word is all there is, as before. */
         const val NO_GPS_DECIDE_MS = 30_000L
 
-        /** A dash reading this recent says how fast the bike was going. */
-        const val FRESH_READING_MS = 15_000L
+        /**
+         * A dash reading this recent says how fast the bike was going. Longer
+         * than the 20 s of silence after which the app drops a dash that has
+         * stopped talking, plus a reading's 5 s, so a quiet dash is still judged
+         * by the speed it last reported.
+         */
+        const val FRESH_READING_MS = 30_000L
 
         /** The dash's last speed at or above this: still moving, so the dash dropped out and the bike wasn't switched off. */
         const val MOVING_DASH_KMH = 1
