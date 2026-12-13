@@ -35,6 +35,14 @@ class ThermalsScreen(host: MainActivity) : Screen(host) {
     private val tripBars = TripHeatBarsView(ui.ctx)
     private val tripsCard: LinearLayout
     private var barTrips: List<Trip> = emptyList()
+    /** A bar the rider tapped: the page shows that trip until it's tapped again or the tab is left. */
+    private var picked: Trip? = null
+    private val pickNote = ui.text("Tap a bar to see that trip here", 11f, Palette.MUTED)
+    private val openRide = ui.text("Open Ride ›", 12f, Palette.ACCENT_SOFT, Ui.Weight.MEDIUM).apply {
+        visibility = View.GONE
+        setPadding(ui.dp(8), ui.dp(4), 0, ui.dp(4))
+        setOnClickListener { picked?.let { host.showTrip(it.id) } }
+    }
     private val noReading = ui.text(
         "Your bike's dash doesn't send an engine temperature, or none has come in yet. Turn the ignition on with the app connected.",
         13f, Palette.MUTED,
@@ -76,11 +84,19 @@ class ThermalsScreen(host: MainActivity) : Screen(host) {
                 addView(ui.text("Max engine temp", 11f, Palette.MUTED))
             },
             tripBars,
-            ui.text("Tap a bar to open that trip", 11f, Palette.MUTED),
+            LinearLayout(ui.ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(pickNote, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(openRide)
+            },
             gapDp = 10,
         )
         tripBars.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(80))
-        tripBars.onPick = { i -> barTrips.getOrNull(i)?.let { host.showTrip(it.id) } }
+        tripBars.onPick = { i ->
+            barTrips.getOrNull(i)?.let { t -> picked = if (picked?.id == t.id) null else t }
+            render()
+        }
 
         view = host.page(
             host.bikeHeader(MainActivity.BIKE_THERMALS),
@@ -101,6 +117,8 @@ class ThermalsScreen(host: MainActivity) : Screen(host) {
     }
 
     override fun onShow() {
+        // A picked trip stays when coming back from it, and clears otherwise.
+        if (!host.cameBackFromTrip()) picked = null
         Thermals.addListener(changed)
         render()
     }
@@ -119,11 +137,23 @@ class ThermalsScreen(host: MainActivity) : Screen(host) {
         tripsCard.visibility = if (barTrips.isEmpty()) View.GONE else View.VISIBLE
         tripBars.set(barTrips.map { it.maxEngineC!! }) { colorFor(EngineState.of(it, prefs.engineWarmC, prefs.engineHotC)) }
 
+        // A tapped bar: that trip, whatever the bike is doing.
+        val chosen = picked?.let { p -> barTrips.firstOrNull { it.id == p.id } }
+        picked = chosen
+        tripBars.selected = chosen?.let { barTrips.indexOf(it) }
+        openRide.visibility = if (chosen != null) View.VISIBLE else View.GONE
+        val is24 = android.text.format.DateFormat.is24HourFormat(host)
+        pickNote.text = chosen?.let { "Showing ${dayTime(it, is24)}" } ?: "Tap a bar to see that trip here"
+        if (chosen != null) {
+            showRide(chosen, "That ride's max", dayTime(chosen, is24), live != null)
+            return
+        }
+
         // Bike off: show the last ride rather than empty dashes, unless this
         // session's readings are newer than the last saved trip.
         val lastTrip = barTrips.lastOrNull()
         if (live == null && lastTrip != null && !(s.samples.size >= 2 && s.lastAt > lastTrip.end)) {
-            showLastRide(lastTrip)
+            showRide(lastTrip, "Last ride's max", "Last ride · " + dayTime(lastTrip, is24, todayBare = true), false)
             return
         }
         monitorWhen.text = "Last 30 min"
@@ -146,16 +176,19 @@ class ThermalsScreen(host: MainActivity) : Screen(host) {
         hotText.text = if (prefs.engineHotC > 0) TripFormat.shortDuration(s.aboveHotMs / 1000) else "--"
     }
 
-    /** The last saved ride's engine temperatures, while the bike isn't connected. */
-    private fun showLastRide(t: Trip) {
-        val maxC = t.maxEngineC ?: return
-        gauge.setLast(maxC, "Last ride's max")
-        chip("Bike Not Connected", Palette.MUTED)
-        warmUpNote.visibility = View.GONE
-
-        val is24 = android.text.format.DateFormat.is24HourFormat(host)
+    /** "11 Dec, 8:42 PM"; "8:42 PM" alone for today when [todayBare]. */
+    private fun dayTime(t: Trip, is24: Boolean, todayBare: Boolean = false): String {
         val day = TripFormat.day(t.start)
-        monitorWhen.text = "Last ride · " + (if (day == "Today") "" else "$day, ") + TripFormat.time(t.start, is24)
+        return (if (todayBare && day == "Today") "" else "$day, ") + TripFormat.time(t.start, is24)
+    }
+
+    /** One saved trip's engine temperatures: the last ride while the bike is off, or a tapped bar. */
+    private fun showRide(t: Trip, caption: String, header: String, connected: Boolean) {
+        val maxC = t.maxEngineC ?: return
+        gauge.setLast(maxC, caption)
+        if (connected) stateChip.visibility = View.GONE else chip("Bike Not Connected", Palette.MUTED)
+        warmUpNote.visibility = View.GONE
+        monitorWhen.text = header
 
         val points = RouteStore.points(host, t).filter { it.engineC != null }
         graph.set(points.map { ThermalSession.Sample(it.at, it.engineC!!) }, prefs.engineWarmC, prefs.engineHotC)

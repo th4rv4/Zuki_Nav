@@ -51,6 +51,16 @@ class MotionScreen(host: MainActivity) : Screen(host) {
     private var syncing = false
     private var lastTrip: Trip? = null
     private var brakeTrip: Trip? = null
+    /** A bar the rider tapped: the page shows that ride until it's tapped again or the tab is left. */
+    private var picked: Trip? = null
+    private val heroCaption = ui.caption("Max Lean, Last Ride").apply { gravity = Gravity.CENTER }
+    private val healthWhich = ui.text("Last ride", 11f, Palette.MUTED)
+    private val pickNote = ui.text("Tap a bar to see that ride here", 11f, Palette.MUTED)
+    private val openRide = ui.text("Open Ride ›", 12f, Palette.ACCENT_SOFT, Ui.Weight.MEDIUM).apply {
+        visibility = View.GONE
+        setPadding(ui.dp(8), ui.dp(4), 0, ui.dp(4))
+        setOnClickListener { picked?.let { host.showTrip(it.id) } }
+    }
     private var accelTrip: Trip? = null
 
     private val changed: () -> Unit = { render() }
@@ -58,7 +68,7 @@ class MotionScreen(host: MainActivity) : Screen(host) {
     override val view: View
 
     init {
-        heroCard = ui.card(lean, ui.caption("Max Lean, Last Ride").apply { gravity = Gravity.CENTER }, leanWhich, gapDp = 4, padDp = 14)
+        heroCard = ui.card(lean, heroCaption, leanWhich, gapDp = 4, padDp = 14)
         heroCard.setOnClickListener { lastTrip?.let { host.showTrip(it.id) } }
 
         fun dial(view: GDialView, name: String, count: View, trip: () -> Trip?): LinearLayout {
@@ -88,18 +98,26 @@ class MotionScreen(host: MainActivity) : Screen(host) {
                 addView(ui.text("Max lean", 11f, Palette.MUTED))
             },
             bars,
-            ui.text("Tap a bar to open that trip", 11f, Palette.MUTED),
+            LinearLayout(ui.ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(pickNote, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(openRide)
+            },
             gapDp = 10,
         )
         bars.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(80))
-        bars.onPick = { i -> barTrips.getOrNull(i)?.let { host.showTrip(it.id) } }
+        bars.onPick = { i ->
+            barTrips.getOrNull(i)?.let { t -> picked = if (picked?.id == t.id) null else t }
+            render()
+        }
 
         healthCard = ui.card(
             LinearLayout(ui.ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 addView(ui.text("How It's Doing", 15f, Palette.TEXT, Ui.Weight.MEDIUM), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                addView(ui.text("Last ride", 11f, Palette.MUTED))
+                addView(healthWhich)
             },
             health,
             gapDp = 10,
@@ -130,6 +148,8 @@ class MotionScreen(host: MainActivity) : Screen(host) {
     }
 
     override fun onShow() {
+        // A picked ride stays when coming back from it, and clears otherwise.
+        if (!host.cameBackFromTrip()) picked = null
         TripStore.addListener(changed)
         if (!host.askingLocation) showSwitch(prefs.motion && prefs.recordRoute && Places.hasPermission(host))
         render()
@@ -149,22 +169,42 @@ class MotionScreen(host: MainActivity) : Screen(host) {
         listOf(heroCard, gCard, healthCard).forEach { it.visibility = if (last == null) View.GONE else View.VISIBLE }
         barsCard.visibility = if (rides.size >= 2) View.VISIBLE else View.GONE
         if (last == null) return
-        val (trip, m) = last
+        barTrips = rides.take(8).map { it.first }.reversed()
+        bars.set(rides.take(8).map { it.second.maxLeanDeg.toInt() }.reversed()) { Palette.ACCENT_END }
+
+        // A tapped bar: everything shows that ride; otherwise the last ride.
+        val chosen = picked?.let { p -> rides.take(8).firstOrNull { it.first.id == p.id } }
+        picked = chosen?.first
+        bars.selected = chosen?.let { c -> barTrips.indexOfFirst { it.id == c.first.id } }
+        openRide.visibility = if (chosen != null) View.VISIBLE else View.GONE
+        val shown = chosen ?: last
+        val (trip, m) = shown
+        lastTrip = trip
+        pickNote.text = chosen?.let { "Showing ${TripFormat.title(it.first)} · ${TripFormat.day(it.first.start)}" } ?: "Tap a bar to see that ride here"
+        heroCaption.text = if (chosen != null) "Max Lean, That Ride" else "Max Lean, Last Ride"
+        healthWhich.text = if (chosen != null) "That ride" else "Last ride"
         val name = TripFormat.title(trip)
         lean.set(m.leftDeg, m.rightDeg)
         leanWhich.text = "$name · ${TripFormat.day(trip.start)}"
-        // Each dial shows the latest ride that had a hard one, so a calm ride doesn't blank them.
-        val brake = rides.firstOrNull { it.second.brakes > 0 }
-        val accel = rides.firstOrNull { it.second.accels > 0 }
-        brakeTrip = brake?.first; accelTrip = accel?.first
-        brakeDial.set(brake?.second?.brakeG, "Hardest braking")
-        accelDial.set(accel?.second?.accelG, "Hardest acceleration")
-        brakeCount.text = hardWhen(brake?.first, brake?.second?.brakes ?: 0)
-        accelCount.text = hardWhen(accel?.first, accel?.second?.accels ?: 0)
-        gFooter.text = "Last ride's peak cornering ${String.format(Locale.US, "%.2f", m.cornerG)} g · Tap a dial to see its ride"
-
-        barTrips = rides.take(8).map { it.first }.reversed()
-        bars.set(rides.take(8).map { it.second.maxLeanDeg.toInt() }.reversed()) { Palette.ACCENT_END }
+        if (chosen != null) {
+            // That ride's own hardest, or nothing if it had none.
+            brakeTrip = trip.takeIf { m.brakes > 0 }; accelTrip = trip.takeIf { m.accels > 0 }
+            brakeDial.set(m.brakeG.takeIf { m.brakes > 0 }, "Hardest braking")
+            accelDial.set(m.accelG.takeIf { m.accels > 0 }, "Hardest acceleration")
+            brakeCount.text = if (m.brakes > 0) hardWhen(trip, m.brakes) else "None on this ride"
+            accelCount.text = if (m.accels > 0) hardWhen(trip, m.accels) else "None on this ride"
+            gFooter.text = "That ride's peak cornering ${String.format(Locale.US, "%.2f", m.cornerG)} g"
+        } else {
+            // Each dial shows the latest ride that had a hard one, so a calm ride doesn't blank them.
+            val brake = rides.firstOrNull { it.second.brakes > 0 }
+            val accel = rides.firstOrNull { it.second.accels > 0 }
+            brakeTrip = brake?.first; accelTrip = accel?.first
+            brakeDial.set(brake?.second?.brakeG, "Hardest braking")
+            accelDial.set(accel?.second?.accelG, "Hardest acceleration")
+            brakeCount.text = hardWhen(brake?.first, brake?.second?.brakes ?: 0)
+            accelCount.text = hardWhen(accel?.first, accel?.second?.accels ?: 0)
+            gFooter.text = "Last ride's peak cornering ${String.format(Locale.US, "%.2f", m.cornerG)} g · Tap a dial to see its ride"
+        }
 
         health.removeAllViews()
         fun line(k: String, v: String) = health.addView(

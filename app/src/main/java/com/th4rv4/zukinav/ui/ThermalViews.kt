@@ -293,6 +293,10 @@ class TripHeatBarsView(ctx: Context) : View(ctx) {
     var onPick: ((Int) -> Unit)? = null
     /** After each bar's number, e.g. "°". */
     var suffix = ""
+    /** The bar whose trip the page is showing: outlined, the rest dimmed. Null: none picked. */
+    var selected: Int? = null
+        set(v) { field = v; invalidate() }
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
     fun set(v: List<Int>, color: (Int) -> Int) {
         values = v
@@ -318,10 +322,20 @@ class TripHeatBarsView(ctx: Context) : View(ctx) {
             val left = i * (w + gap)
             val barTop = top + (height - top) * (1 - frac)
             rect.set(left, barTop, left + w, height.toFloat())
+            val sel = selected
+            val dim = sel != null && sel != i
             bar.shader = LinearGradient(0f, barTop, 0f, height.toFloat(), colorOf(v), Palette.ACCENT, Shader.TileMode.CLAMP)
+            bar.alpha = if (dim) 90 else 255
             canvas.drawRoundRect(rect, 5 * d, 5 * d, bar)
-            label.color = Palette.MUTED
-            canvas.drawText(v.toString() + suffix, left + w / 2, barTop - 4 * d, label)
+            if (sel == i) {
+                ring.color = Palette.TEXT
+                ring.strokeWidth = 2 * d
+                rect.set(maxOf(d, rect.left - 3 * d), rect.top - 3 * d, minOf(width - d, rect.right + 3 * d), height - d)
+                canvas.drawRoundRect(rect, 7 * d, 7 * d, ring)
+            }
+            label.color = if (sel == i) Palette.TEXT else Palette.MUTED
+            label.alpha = if (dim) 140 else 255
+            canvas.drawText(v.toString() + suffix, left + w / 2, barTop - (if (sel == i) 7 else 4) * d, label)
         }
     }
 

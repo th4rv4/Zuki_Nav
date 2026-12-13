@@ -466,7 +466,15 @@ class MainActivity : Activity() {
     private var tripReturn = Tab.TRIPS
 
     /** Back from a trip: to the page it was opened from. */
-    fun backFromTrip() = showTab(tripReturn)
+    fun backFromTrip() {
+        returningFromTrip = true
+        showTab(tripReturn)
+        returningFromTrip = false
+    }
+    private var returningFromTrip = false
+
+    /** True while a page is being shown again by Back from a trip: it keeps the trip the rider had picked. */
+    fun cameBackFromTrip(): Boolean = returningFromTrip
 
     /** A merged trip's stops, with the Trips tab still selected. */
     fun showStops(tripId: Long) {
