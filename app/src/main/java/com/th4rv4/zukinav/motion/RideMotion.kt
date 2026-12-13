@@ -27,7 +27,33 @@ data class RideMotion(
 ) {
     val maxLeanDeg: Double get() = maxOf(rightDeg, leftDeg)
 
+    /** A hard braking (B) or acceleration (A) where it happened. */
+    data class Event(val braking: Boolean, val at: Long, val g: Double, val lat: Double, val lng: Double)
+
     companion object {
+        /** The once-a-second lean readings: time and degrees, right positive. */
+        fun leans(lines: List<String>): List<Pair<Long, Double>> = lines.mapNotNull { line ->
+            if (!line.startsWith("L ")) return@mapNotNull null
+            val p = line.split(' ')
+            val at = p.getOrNull(1)?.toLongOrNull() ?: return@mapNotNull null
+            val tenths = p.getOrNull(2)?.toIntOrNull() ?: return@mapNotNull null
+            at to tenths / 10.0
+        }
+
+        /** The hard brakings and accelerations, with where they happened. */
+        fun events(lines: List<String>): List<Event> = lines.mapNotNull { line ->
+            if (!line.startsWith("E ")) return@mapNotNull null
+            val p = line.split(' ')
+            if (p.size < 7) return@mapNotNull null
+            Event(
+                braking = p[1] == "B",
+                at = p[2].toLongOrNull() ?: return@mapNotNull null,
+                g = (p[3].toIntOrNull() ?: return@mapNotNull null) / 100.0,
+                lat = p[5].toDoubleOrNull() ?: return@mapNotNull null,
+                lng = p[6].toDoubleOrNull() ?: return@mapNotNull null,
+            )
+        }
+
         /** Null when the ride has no finished stretch yet. */
         fun parse(lines: List<String>): RideMotion? {
             val stretches = lines.filter { it.startsWith("S ") }.map { line ->

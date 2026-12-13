@@ -60,17 +60,30 @@ class TripDetailScreen(host: MainActivity, private val id: Long) : Screen(host) 
     private var route: List<RoutePoint> = emptyList()
     private val legendLow = ui.text("Slow", 11f, Palette.MUTED)
     private val legendHigh = ui.text("Fast", 11f, Palette.MUTED)
+    private val legendBar = View(ui.ctx)
+    private val markNote = ui.text("Max L / Max R: deepest lean each side · B hard braking · A hard launch", 11f, Palette.MUTED).apply {
+        gravity = Gravity.CENTER
+        visibility = View.GONE
+    }
     private val legend = LinearLayout(ui.ctx).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         addView(legendLow)
-        addView(View(ui.ctx).apply {
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, RouteView.SPEED_COLORS,
-            ).apply { cornerRadius = ui.dp(3).toFloat() }
-        }, LinearLayout.LayoutParams(0, ui.dp(5), 1f).apply { setMargins(ui.dp(8), 0, ui.dp(8), 0) })
+        addView(legendBar, LinearLayout.LayoutParams(0, ui.dp(5), 1f).apply { setMargins(ui.dp(8), 0, ui.dp(8), 0) })
         addView(legendHigh)
     }
+    private fun legendColors(c: IntArray) {
+        legendBar.background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, c,
+        ).apply { cornerRadius = ui.dp(3).toFloat() }
+    }
+
+    // Lean & G-Force for this ride, when it was measured.
+    private var motion: com.th4rv4.zukinav.motion.RideMotion? = null
+    private var motionLines: List<String> = emptyList()
+    /** The map's colourings in the order the picker shows them; Motion only for rides that have it. */
+    private var modes = listOf(Prefs.ROUTE_SPEED, Prefs.ROUTE_ENGINE, Prefs.ROUTE_PLAIN)
+    private lateinit var routeCardRef: LinearLayout
     private lateinit var modePicker: LinearLayout
     private val routeCard: LinearLayout
     private val mapsCard: View
@@ -151,12 +164,10 @@ class TripDetailScreen(host: MainActivity, private val id: Long) : Screen(host) 
                 }
             }
         }
-        modePicker = ui.segmented(listOf("Speed", "Engine Temp", "Plain"), prefs.routeColours, fill = true) {
-            prefs.routeColours = it
-            showRoute()
-        }
+        modePicker = makePicker()
         val shareImage = ui.button("Share Image", Ui.Btn.SECONDARY, 44) { trip()?.let { ShareSheet(host, it, route).show() } }
-        routeCard = ui.card(mapFrame, modePicker, legend, shareImage, gapDp = 10, padDp = 10)
+        routeCard = ui.card(mapFrame, modePicker, legend, markNote, shareImage, gapDp = 10, padDp = 10)
+        routeCardRef = routeCard
         mapsCard = ui.listCard(ui.row("Open In Google Maps", "The route as a path, through up to 8 stops", ui.text("›", 20f, Palette.MUTED)).apply {
             isClickable = true
             isFocusable = true
@@ -254,6 +265,32 @@ class TripDetailScreen(host: MainActivity, private val id: Long) : Screen(host) 
             grid.addView(ui.hstack(8, cell("Average Engine Temp", "$avgC °C", engineColor(avgC)),
                 cell("Max Engine Temp", "$maxC °C", engineColor(maxC)), weighted = true))
         }
+        motionLines = com.th4rv4.zukinav.motion.MotionStore.read(host, t.id)
+        motion = com.th4rv4.zukinav.motion.RideMotion.parse(motionLines)
+        motion?.let { m ->
+            grid.addView(ui.text("Motion", 15f, Palette.TEXT, Ui.Weight.MEDIUM).apply { setPadding(ui.dp(4), ui.dp(10), 0, ui.dp(2)) })
+            grid.addView(ui.hstack(8,
+                cell("Max Lean", "${m.leftDeg.toInt()}° L · ${m.rightDeg.toInt()}° R", RouteView.LEAN_COLORS.last()),
+                cell("Peak Cornering", String.format(java.util.Locale.US, "%.2f g", m.cornerG)),
+                weighted = true))
+            grid.addView(ui.hstack(8,
+                cell("Hardest Braking", if (m.brakes > 0) String.format(java.util.Locale.US, "%.2f g", m.brakeG) else "None",
+                    if (m.brakes > 0) Palette.DANGER else Palette.MUTED),
+                cell("Hardest Launch", if (m.accels > 0) String.format(java.util.Locale.US, "%.2f g", m.accelG) else "None",
+                    if (m.accels > 0) Palette.OK else Palette.MUTED),
+                weighted = true))
+        }
+        // Rebuild the picker when Motion comes or goes for this ride.
+        val wanted = if (motion != null) listOf(Prefs.ROUTE_SPEED, Prefs.ROUTE_ENGINE, Prefs.ROUTE_MOTION, Prefs.ROUTE_PLAIN)
+            else listOf(Prefs.ROUTE_SPEED, Prefs.ROUTE_ENGINE, Prefs.ROUTE_PLAIN)
+        if (wanted != modes) {
+            modes = wanted
+            val i = routeCardRef.indexOfChild(modePicker)
+            routeCardRef.removeView(modePicker)
+            modePicker = makePicker()
+            routeCardRef.addView(modePicker, i, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+
         odo.text = "${TripFormat.odo(t.startOdo)} → ${TripFormat.odo(t.endOdo)}"
 
         route = RouteStore.points(host, t)
@@ -263,19 +300,52 @@ class TripDetailScreen(host: MainActivity, private val id: Long) : Screen(host) 
         showRoute()
     }
 
+    /** Speed / Engine Temp / (Motion) / Plain, for the modes this ride has. */
+    private fun makePicker(): LinearLayout {
+        val names = modes.map {
+            when (it) {
+                Prefs.ROUTE_SPEED -> "Speed"
+                Prefs.ROUTE_ENGINE -> "Thermals"
+                Prefs.ROUTE_MOTION -> "Motion"
+                else -> "Plain"
+            }
+        }
+        return ui.segmented(names, modes.indexOf(shownMode()).coerceAtLeast(0), fill = true) {
+            prefs.routeColours = modes[it]
+            showRoute()
+        }
+    }
+
+    /** The saved colouring, or Speed when it's Motion and this ride has none. */
+    private fun shownMode(): Int = prefs.routeColours.takeIf { it in modes } ?: Prefs.ROUTE_SPEED
+
+    /** Puts this ride's lean and hard events on a map, for the Motion view. */
+    private fun motionOn(map: RouteView) {
+        val m = motion
+        map.leans = if (m == null) emptyList() else com.th4rv4.zukinav.motion.RideMotion.leans(motionLines)
+        map.events = if (m == null) emptyList() else com.th4rv4.zukinav.motion.RideMotion.events(motionLines)
+        map.maxLeft = m?.leftDeg ?: 0.0
+        map.maxRight = m?.rightDeg ?: 0.0
+    }
+
     private fun showRoute() {
-        val mode = prefs.routeColours
+        val mode = shownMode()
         routeMap.set(route, mode, prefs.engineWarmC, prefs.engineHotC)
+        motionOn(routeMap)
         routeMap.stops = trip()?.stopList?.mapNotNull { s -> if (s.lat != null && s.lng != null) s.lat to s.lng else null } ?: emptyList()
         val engine = mode == Prefs.ROUTE_ENGINE && routeMap.hasEngine()
-        legend.visibility = if (mode == Prefs.ROUTE_SPEED || engine) View.VISIBLE else View.GONE
-        legendLow.text = if (engine) "Cold" else "Slow"
-        legendHigh.text = if (engine) "Hot" else "Fast"
+        val lean = mode == Prefs.ROUTE_MOTION
+        legend.visibility = if (mode == Prefs.ROUTE_SPEED || engine || lean) View.VISIBLE else View.GONE
+        legendColors(if (lean) RouteView.LEAN_COLORS else RouteView.SPEED_COLORS)
+        legendLow.text = when { lean -> "Upright"; engine -> "Cold"; else -> "Slow" }
+        legendHigh.text = when { lean -> "Deep lean"; engine -> "Hot"; else -> "Fast" }
+        markNote.visibility = if (lean) View.VISIBLE else View.GONE
     }
 
     /** The route full screen, with pinch to zoom, drag to move and double-tap to reset. */
     private fun showFullMap() {
-        val full = RouteView(ui.ctx, zoomable = true).apply { set(route, prefs.routeColours, prefs.engineWarmC, prefs.engineHotC) }
+        val full = RouteView(ui.ctx, zoomable = true).apply { set(route, shownMode(), prefs.engineWarmC, prefs.engineHotC) }
+        motionOn(full)
         val dialog = android.app.Dialog(host, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         val close = ui.text("✕", 22f, android.graphics.Color.WHITE).apply {
             background = ui.rounded(android.graphics.Color.argb(200, 11, 11, 13), 22)

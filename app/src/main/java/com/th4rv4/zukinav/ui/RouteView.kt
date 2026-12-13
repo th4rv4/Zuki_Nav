@@ -12,13 +12,15 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
+import com.th4rv4.zukinav.motion.RideMotion
 import com.th4rv4.zukinav.trips.Route
 import com.th4rv4.zukinav.trips.RoutePoint
 import com.th4rv4.zukinav.util.Prefs
 
 /**
  * A ride's route on a plain dark background, Strava style: coloured by
- * speed, by engine temperature, or in the accent colour. [zoomable] lets
+ * speed, by engine temperature, by lean (with hard braking and launches
+ * marked), or in the accent colour. [zoomable] lets
  * the full-screen view pinch, pan and double-tap to reset.
  */
 class RouteView(ctx: Context, private val thumbnail: Boolean = false, private val zoomable: Boolean = false) : View(ctx) {
@@ -92,6 +94,35 @@ class RouteView(ctx: Context, private val thumbnail: Boolean = false, private va
 
     fun hasEngine(): Boolean = points.any { it.engineC != null }
 
+    /** The ride's lean once a second (time, degrees, right positive), for the Motion colouring. */
+    var leans: List<Pair<Long, Double>> = emptyList()
+        set(v) { field = v; invalidate() }
+
+    /** Hard brakings and launches, marked B and A in the Motion view. */
+    var events: List<RideMotion.Event> = emptyList()
+        set(v) { field = v; invalidate() }
+
+    /** The held max lean each side, written on the Max L / Max R pins. */
+    var maxLeft = 0.0
+    var maxRight = 0.0
+
+    /** Lean at [at], from the nearest reading within 2 s; null when nothing was measured then. */
+    private fun leanAt(at: Long): Double? {
+        if (leans.isEmpty()) return null
+        var lo = 0; var hi = leans.size - 1
+        while (lo < hi) { val m = (lo + hi) / 2; if (leans[m].first < at) lo = m + 1 else hi = m }
+        val best = listOfNotNull(leans.getOrNull(lo), leans.getOrNull(lo - 1)).minByOrNull { kotlin.math.abs(it.first - at) } ?: return null
+        return if (kotlin.math.abs(best.first - at) <= 2_000) best.second else null
+    }
+
+    /** The route point nearest in time to [at]. */
+    private fun indexAt(at: Long): Int {
+        var best = 0
+        var gap = Long.MAX_VALUE
+        points.forEachIndexed { i, p -> val g = kotlin.math.abs(p.at - at); if (g < gap) { gap = g; best = i } }
+        return best
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!zoomable) return super.onTouchEvent(event)
@@ -140,14 +171,19 @@ class RouteView(ctx: Context, private val thumbnail: Boolean = false, private va
             canvas.drawPath(path, shadow)
         }
         line.strokeWidth = w
-        if (thumbnail || mode == Prefs.ROUTE_PLAIN || (mode == Prefs.ROUTE_ENGINE && !hasEngine())) {
+        val motion = mode == Prefs.ROUTE_MOTION && leans.isNotEmpty()
+        if (thumbnail || mode == Prefs.ROUTE_PLAIN || (mode == Prefs.ROUTE_ENGINE && !hasEngine()) || (mode == Prefs.ROUTE_MOTION && !motion)) {
             line.color = Palette.ACCENT
             canvas.drawPath(path, line)
         } else {
             val top = (points.maxOf { it.speedKmh }).coerceAtLeast(30)
             for (i in 1 until xy.size) {
                 val p = points[i]
-                line.color = if (mode == Prefs.ROUTE_SPEED) speedColor(p.speedKmh, top) else engineColor(p.engineC)
+                line.color = when {
+                    motion -> leanAt(p.at)?.let { leanColor(kotlin.math.abs(it)) } ?: Palette.MUTED
+                    mode == Prefs.ROUTE_SPEED -> speedColor(p.speedKmh, top)
+                    else -> engineColor(p.engineC)
+                }
                 canvas.drawLine(pts[2 * i - 2], pts[2 * i - 1], pts[2 * i], pts[2 * i + 1], line)
             }
         }
@@ -188,6 +224,11 @@ class RouteView(ctx: Context, private val thumbnail: Boolean = false, private va
             }
         }
 
+        if (motion) {
+            drawMotionMarks(canvas, pts, s, ox, oy)
+            return
+        }
+
         // Top speed marker.
         val f = Route.fastest(points)
         if (f >= 0 && points[f].speedKmh > 0) {
@@ -205,6 +246,53 @@ class RouteView(ctx: Context, private val thumbnail: Boolean = false, private va
             dot.color = Color.rgb(255, 138, 138)
             canvas.drawCircle(fx, fy, 3 * d, dot)
         }
+    }
+
+    /** Max L and Max R where the deepest lean each side was, and B / A pins at hard brakings and launches. */
+    private fun drawMotionMarks(canvas: Canvas, pts: FloatArray, s: Double, ox: Double, oy: Double) {
+        val left = leans.filter { it.second < 0 }.minByOrNull { it.second }
+        val right = leans.filter { it.second > 0 }.maxByOrNull { it.second }
+        left?.let { pin(canvas, pts, indexAt(it.first), "Max L ${maxLeft.toInt()}°", toLeft = true) }
+        right?.let { pin(canvas, pts, indexAt(it.first), "Max R ${maxRight.toInt()}°", toLeft = false) }
+
+        if (events.isEmpty()) return
+        val lat0 = (points.minOf { it.lat } + points.maxOf { it.lat }) / 2
+        val k = Math.cos(Math.toRadians(lat0)) * 111_320.0
+        val ep = FloatArray(events.size * 2)
+        events.forEachIndexed { i, e ->
+            ep[2 * i] = (e.lng * k * s + ox).toFloat()
+            ep[2 * i + 1] = (-e.lat * 111_320.0 * s + oy).toFloat()
+        }
+        if (zoomable) view.mapPoints(ep)
+        val r = 10 * d
+        label.textSize = 11 * d
+        label.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        events.forEachIndexed { i, e ->
+            val x = ep[2 * i]; val y = ep[2 * i + 1]
+            dot.color = Color.WHITE
+            canvas.drawCircle(x, y, r + 2 * d, dot)
+            dot.color = if (e.braking) Color.rgb(255, 90, 110) else Color.rgb(52, 199, 120)
+            canvas.drawCircle(x, y, r, dot)
+            label.color = Color.WHITE
+            canvas.drawText(if (e.braking) "B" else "A", x, y + 4 * d, label)
+        }
+        label.typeface = android.graphics.Typeface.DEFAULT
+    }
+
+    private fun pin(canvas: Canvas, pts: FloatArray, i: Int, text: String, toLeft: Boolean) {
+        val x = pts[2 * i]; val y = pts[2 * i + 1]
+        dot.color = Color.WHITE
+        canvas.drawCircle(x, y, 7 * d, dot)
+        dot.color = LEAN_COLORS.last()
+        canvas.drawCircle(x, y, 5 * d, dot)
+        label.textSize = 11 * d
+        val tw = label.measureText(text)
+        val bx = if (toLeft) (x - 12 * d - tw - 16 * d).coerceAtLeast(2 * d) else (x + 12 * d).coerceAtMost(width - tw - 18 * d)
+        val box = RectF(bx, y - 11 * d, bx + tw + 16 * d, y + 9 * d)
+        pill.color = Color.argb(220, 11, 11, 13)
+        canvas.drawRoundRect(box, 10 * d, 10 * d, pill)
+        label.color = Color.WHITE
+        canvas.drawText(text, box.centerX(), y + 3 * d, label)
     }
 
     private fun drawGrid(canvas: Canvas) {
@@ -229,6 +317,16 @@ class RouteView(ctx: Context, private val thumbnail: Boolean = false, private va
     companion object {
         /** Slow to fast: blue, green, amber, red. Also used for the legend. */
         val SPEED_COLORS = intArrayOf(Color.rgb(63, 182, 255), Color.rgb(95, 211, 141), Color.rgb(245, 184, 74), Color.rgb(255, 107, 107))
+
+        /** Upright to deep lean: blue, violet, pink. Also used for the legend. */
+        val LEAN_COLORS = intArrayOf(Color.rgb(90, 169, 255), Color.rgb(176, 107, 255), Color.rgb(255, 79, 139))
+
+        /** Colour for a lean of [deg] either side: upright blue, 40° and past pink. */
+        fun leanColor(deg: Double): Int {
+            val f = (deg / 40.0).coerceIn(0.0, 1.0).toFloat() * (LEAN_COLORS.size - 1)
+            val i = f.toInt().coerceAtMost(LEAN_COLORS.size - 2)
+            return blend(LEAN_COLORS[i], LEAN_COLORS[i + 1], f - i)
+        }
 
         fun speedColor(kmh: Int, top: Int): Int {
             val f = (kmh.toFloat() / top).coerceIn(0f, 1f) * (SPEED_COLORS.size - 1)
