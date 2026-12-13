@@ -8,7 +8,9 @@ import android.widget.TextView
 import com.th4rv4.zukinav.R
 import com.th4rv4.zukinav.protocol.EngineState
 import com.th4rv4.zukinav.service.DashService
+import com.th4rv4.zukinav.thermal.ThermalSession
 import com.th4rv4.zukinav.thermal.Thermals
+import com.th4rv4.zukinav.trips.RouteStore
 import com.th4rv4.zukinav.trips.Trip
 import com.th4rv4.zukinav.trips.TripFormat
 import com.th4rv4.zukinav.trips.TripStore
@@ -25,6 +27,8 @@ class ThermalsScreen(host: MainActivity) : Screen(host) {
     private val stateChip = ui.text("", 12f, Palette.MUTED, Ui.Weight.MEDIUM)
     private val warmUpNote = ui.text("", 12f, Palette.MUTED).apply { gravity = Gravity.CENTER }
     private val graph = TempGraphView(ui.ctx)
+    private val monitorWhen = ui.text("Last 30 min", 11f, Palette.MUTED)
+    private val lastNote = ui.text("", 12f, Palette.MUTED).apply { gravity = Gravity.CENTER }
     private val maxText = number()
     private val avgText = number()
     private val hotText = number()
@@ -54,13 +58,14 @@ class ThermalsScreen(host: MainActivity) : Screen(host) {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(ui.text("Temp Monitor", 15f, Palette.TEXT, Ui.Weight.MEDIUM),
                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                addView(ui.text("Last 30 min", 11f, Palette.MUTED))
+                addView(monitorWhen)
             },
             graph,
+            lastNote,
             ui.hstack(0, stat(maxText, "Max °C"), stat(avgText, "Avg °C"), stat(hotText, "Above Hot"), weighted = true),
             gapDp = 10,
         )
-        graph.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(110))
+        graph.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(140))
 
         tripsCard = ui.card(
             LinearLayout(ui.ctx).apply {
@@ -110,9 +115,23 @@ class ThermalsScreen(host: MainActivity) : Screen(host) {
         val known = live ?: prefs.lastBike?.engineTempC
         noReading.visibility = if (known == null && s.lastTempC == null) View.VISIBLE else View.GONE
 
+        barTrips = TripStore.all(host).filter { it.maxEngineC != null }.take(8).reversed()
+        tripsCard.visibility = if (barTrips.isEmpty()) View.GONE else View.VISIBLE
+        tripBars.set(barTrips.map { it.maxEngineC!! }) { colorFor(EngineState.of(it, prefs.engineWarmC, prefs.engineHotC)) }
+
+        // Bike off: show the last ride rather than empty dashes, unless this
+        // session's readings are newer than the last saved trip.
+        val lastTrip = barTrips.lastOrNull()
+        if (live == null && lastTrip != null && !(s.samples.size >= 2 && s.lastAt > lastTrip.end)) {
+            showLastRide(lastTrip)
+            return
+        }
+        monitorWhen.text = "Last 30 min"
+        lastNote.visibility = View.GONE
+
         val state = live?.let { EngineState.of(it, prefs.engineWarmC, prefs.engineHotC) }
         val color = colorFor(state)
-        gauge.set(live, color)
+        if (live == null && s.maxC != null) gauge.setLast(s.maxC!!, "This ride's max") else gauge.set(live, color)
         when {
             live == null -> chip("Bike Not Connected", Palette.MUTED)
             state != null -> chip(state.label, color)
@@ -125,10 +144,35 @@ class ThermalsScreen(host: MainActivity) : Screen(host) {
         maxText.text = s.maxC?.toString() ?: "--"
         avgText.text = s.averageC?.toString() ?: "--"
         hotText.text = if (prefs.engineHotC > 0) TripFormat.shortDuration(s.aboveHotMs / 1000) else "--"
+    }
 
-        barTrips = TripStore.all(host).filter { it.maxEngineC != null }.take(8).reversed()
-        tripsCard.visibility = if (barTrips.isEmpty()) View.GONE else View.VISIBLE
-        tripBars.set(barTrips.map { it.maxEngineC!! }) { colorFor(EngineState.of(it, prefs.engineWarmC, prefs.engineHotC)) }
+    /** The last saved ride's engine temperatures, while the bike isn't connected. */
+    private fun showLastRide(t: Trip) {
+        val maxC = t.maxEngineC ?: return
+        gauge.setLast(maxC, "Last ride's max")
+        chip("Bike Not Connected", Palette.MUTED)
+        warmUpNote.visibility = View.GONE
+
+        val is24 = android.text.format.DateFormat.is24HourFormat(host)
+        val day = TripFormat.day(t.start)
+        monitorWhen.text = "Last ride · " + (if (day == "Today") "" else "$day, ") + TripFormat.time(t.start, is24)
+
+        val points = RouteStore.points(host, t).filter { it.engineC != null }
+        graph.set(points.map { ThermalSession.Sample(it.at, it.engineC!!) }, prefs.engineWarmC, prefs.engineHotC)
+        maxText.text = maxC.toString()
+        avgText.text = t.avgEngineC?.toString() ?: "--"
+        val hot = prefs.engineHotC
+        val aboveHotS = if (hot <= 0) null else points.zipWithNext()
+            .filter { (a, _) -> a.engineC!! >= hot }
+            .sumOf { (a, b) -> ((b.at - a.at) / 1000).coerceIn(0, 60) }
+        hotText.text = aboveHotS?.let { TripFormat.shortDuration(it) } ?: "--"
+
+        val rideS = ((t.end - t.rideStart) / 1000).coerceAtLeast(0)
+        lastNote.text = listOfNotNull(
+            t.warmUpSeconds.takeIf { it > 0 }?.let { "Warmed up in ${TripFormat.shortDuration(it)}" },
+            "${TripFormat.shortDuration(rideS)} ride",
+        ).joinToString(" · ")
+        lastNote.visibility = View.VISIBLE
     }
 
     private fun chip(text: String, color: Int) {

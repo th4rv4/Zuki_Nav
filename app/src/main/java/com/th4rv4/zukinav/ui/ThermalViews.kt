@@ -48,6 +48,8 @@ class ThermalGaugeView(ctx: Context) : View(ctx) {
     }
     private val oval = RectF()
     private var tempC: Int? = null
+    /** Set when showing the last ride, not a live reading: lights the arc up to it and says so under the number. */
+    private var caption: String? = null
     var numberColor = Color.WHITE
 
     init {
@@ -56,8 +58,18 @@ class ThermalGaugeView(ctx: Context) : View(ctx) {
 
     fun set(c: Int?, color: Int) {
         tempC = c
+        caption = null
         numberColor = color
         contentDescription = c?.let { "Engine $it degrees Celsius" } ?: "Engine temperature: bike not connected"
+        invalidate()
+    }
+
+    /** The bike is off: the last ride's hottest point, with [label] (e.g. "Last ride's max") under it. */
+    fun setLast(c: Int, label: String) {
+        tempC = c
+        caption = label
+        numberColor = Palette.TEXT_SOFT
+        contentDescription = "Bike not connected. $label: $c degrees Celsius"
         invalidate()
     }
 
@@ -70,13 +82,21 @@ class ThermalGaugeView(ctx: Context) : View(ctx) {
         // Gradient around the arc: SweepGradient would start at 3 o'clock, so a
         // left-to-right linear one reads the same on a gauge that opens at the bottom.
         arc.shader = LinearGradient(cx - r, 0f, cx + r, 0f, HeatScale.colors, HeatScale.stops, Shader.TileMode.CLAMP)
-        arc.alpha = if (tempC == null) 60 else 235
-        canvas.drawArc(oval, 135f, 270f, false, arc)
-
         val t = tempC
+        val top = maxOf(HeatScale.MAX, (t ?: 0) + 5)
+        val frac = if (t == null) 0f else ((t - HeatScale.MIN).toFloat() / (top - HeatScale.MIN)).coerceIn(0f, 1f)
+        if (caption != null) {
+            // Last ride: lit up to its hottest point, dim beyond.
+            arc.alpha = 60
+            canvas.drawArc(oval, 135f, 270f, false, arc)
+            arc.alpha = 235
+            canvas.drawArc(oval, 135f, 270f * frac, false, arc)
+        } else {
+            arc.alpha = if (t == null) 60 else 235
+            canvas.drawArc(oval, 135f, 270f, false, arc)
+        }
+
         if (t != null) {
-            val top = maxOf(HeatScale.MAX, t + 5)
-            val frac = ((t - HeatScale.MIN).toFloat() / (top - HeatScale.MIN)).coerceIn(0f, 1f)
             val angle = Math.toRadians((135 + 270 * frac).toDouble())
             val x = cx + r * Math.cos(angle).toFloat()
             val y = cy + r * Math.sin(angle).toFloat()
@@ -93,6 +113,13 @@ class ThermalGaugeView(ctx: Context) : View(ctx) {
         unit.color = Palette.MUTED
         unit.textSize = 11 * d
         canvas.drawText("°C", cx, cy + number.textSize * 0.32f + 18 * d, unit)
+        caption?.let {
+            unit.textSize = 12 * d
+            val spacing = unit.letterSpacing
+            unit.letterSpacing = 0f
+            canvas.drawText(it, cx, cy + number.textSize * 0.32f + 38 * d, unit)
+            unit.letterSpacing = spacing
+        }
     }
 }
 
@@ -122,6 +149,9 @@ class TempGraphView(ctx: Context) : View(ctx) {
         textAlign = Paint.Align.CENTER
         textSize = 12 * d
     }
+    // The scale: temperatures down the left with faint grid lines, times along the bottom.
+    private val grid = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 1f * d }
+    private val scale = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10 * d }
     private var samples: List<ThermalSession.Sample> = emptyList()
     private var warmC = 0
     private var hotC = 0
@@ -144,33 +174,101 @@ class TempGraphView(ctx: Context) : View(ctx) {
             return
         }
         val temps = samples.map { it.tempC }
-        var lo = minOf(temps.min(), if (warmC > 0) warmC else Int.MAX_VALUE) - 5
-        var hi = maxOf(temps.max(), hotC) + 5
+        // Zoomed to the readings: a limit only widens the graph when it's within 15° of
+        // them. One far away (Hot 150 on a 97° ride) is noted with an arrow instead.
+        val near = 15
+        val showHot = hotC > 0 && hotC <= temps.max() + near
+        val showWarm = warmC > 0 && warmC >= temps.min() - near
+        var lo = minOf(temps.min(), if (showWarm) warmC else Int.MAX_VALUE) - 5
+        var hi = maxOf(temps.max(), if (showHot) hotC else 0) + 5
         if (hi - lo < 20) { hi += 10; lo -= 10 }
         val t0 = samples.first().at
         val span = (samples.last().at - t0).coerceAtLeast(1).toFloat()
-        val pad = 4 * d
-        fun y(c: Int) = pad + (h - 2 * pad) * (1 - (c - lo).toFloat() / (hi - lo))
-        fun x(at: Long) = (at - t0) / span * w
+        // Room above the top for a limit's label, so "Hot 150" isn't cut off at the edge,
+        // on the left for the temperatures and at the bottom for the times.
+        val topPad = label.textSize + 6 * d
+        val bottomPad = scale.textSize + 8 * d
+        val left = scale.measureText("000°") + 6 * d
+        val plotH = h - topPad - bottomPad
+        fun yf(c: Float) = topPad + plotH * (1 - (c - lo) / (hi - lo).toFloat())
+        fun y(c: Int) = yf(c.toFloat())
+        fun x(at: Long) = left + (at - t0) / span * (w - left)
 
-        fun limitLine(c: Int, color: Int, text: String) {
+        // Temperature steps: the finest that keeps labels at least 16 dp apart, so a
+        // very hot summer ride (or a high Hot limit) widens the steps instead of crowding them.
+        val step = listOf(10, 20, 25, 50, 100).firstOrNull { plotH * it / (hi - lo) >= 16 * d } ?: 100
+        scale.color = Palette.MUTED
+        scale.textAlign = Paint.Align.LEFT
+        grid.color = Accents.withAlpha(Palette.TEXT, 0x16)
+        var mark = (lo / step + 1) * step
+        while (mark < hi) {
+            val yy = y(mark)
+            if (yy > topPad - 2 * d && yy < topPad + plotH + 2 * d) {
+                canvas.drawLine(left, yy, w, yy, grid)
+                canvas.drawText("$mark°", 0f, yy + scale.textSize / 3, scale)
+            }
+            mark += step
+        }
+        // Start, middle and end times.
+        val fmt = java.text.SimpleDateFormat(if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm", java.util.Locale.US)
+        val ty = h - 2 * d
+        for ((frac, align) in listOf(0f to Paint.Align.LEFT, 0.5f to Paint.Align.CENTER, 1f to Paint.Align.RIGHT)) {
+            scale.textAlign = align
+            canvas.drawText(fmt.format(java.util.Date(t0 + (span * frac).toLong())), left + (w - left) * frac, ty, scale)
+        }
+
+        fun limitLine(c: Int, color: Int, text: String, atLeft: Boolean = false) {
             if (c <= 0) return
             limit.color = color
             val yy = y(c)
-            canvas.drawLine(0f, yy, w, yy, limit)
+            canvas.drawLine(left, yy, w, yy, limit)
             label.color = color
-            canvas.drawText(text, w - 2 * d, yy - 4 * d, label)
+            label.textAlign = if (atLeft) Paint.Align.LEFT else Paint.Align.RIGHT
+            canvas.drawText(text, if (atLeft) left + 2 * d else w - 2 * d, yy - 4 * d, label)
         }
-        limitLine(hotC, EngineHeatView.HOT, "Hot $hotC")
-        limitLine(warmC, EngineHeatView.COLD, "Warm-Up $warmC")
+        if (showHot) limitLine(hotC, EngineHeatView.HOT, "Hot $hotC")
+        // Limits set close together: the Warm-Up label moves to the left so the two don't overlap.
+        val close = showHot && showWarm && y(warmC) - y(hotC) < label.textSize + 6 * d
+        if (showWarm) limitLine(warmC, EngineHeatView.COLD, "Warm-Up $warmC", atLeft = close)
+        // Limits off the graph: just their label, with an arrow pointing where they are.
+        label.textAlign = Paint.Align.RIGHT
+        if (hotC > 0 && !showHot) {
+            label.color = EngineHeatView.HOT
+            canvas.drawText("Hot $hotC ↑", w - 2 * d, topPad - 4 * d, label)
+        }
+        if (warmC > 0 && !showWarm) {
+            label.color = EngineHeatView.COLD
+            canvas.drawText("Warm-Up $warmC ↓", w - 2 * d, topPad + plotH - 4 * d, label)
+        }
 
+        // The dash sends whole degrees, which draws as steps. Average the readings into
+        // one point per few dp, then join them with gentle curves.
+        val buckets = ((w - left) / (6 * d)).toInt().coerceAtLeast(2)
+        val sums = DoubleArray(buckets)
+        val counts = IntArray(buckets)
+        val times = LongArray(buckets)
+        for (s in samples) {
+            val b = (((s.at - t0) / span) * (buckets - 1)).toInt().coerceIn(0, buckets - 1)
+            sums[b] += s.tempC.toDouble(); counts[b]++; times[b] += s.at - t0
+        }
+        val pts = (0 until buckets).filter { counts[it] > 0 }
+            .map { x(t0 + times[it] / counts[it]) to (sums[it] / counts[it]).toFloat() }
+        // A light moving average over neighbours takes out the last of the steps.
+        val smooth = pts.indices.map { i ->
+            val from = maxOf(0, i - 2); val to = minOf(pts.lastIndex, i + 2)
+            pts[i].first to (from..to).map { pts[it].second }.average().toFloat()
+        }
         val path = Path()
-        samples.forEachIndexed { i, s ->
-            if (i == 0) path.moveTo(x(s.at), y(s.tempC)) else path.lineTo(x(s.at), y(s.tempC))
+        smooth.forEachIndexed { i, (px, c) ->
+            val py = yf(c)
+            if (i == 0) { path.moveTo(px, py); return@forEachIndexed }
+            val (qx, qc) = smooth[i - 1]
+            val mx = (qx + px) / 2
+            path.cubicTo(mx, yf(qc), mx, py, px, py)
         }
         val area = Path(path).apply {
-            lineTo(w, h)
-            lineTo(0f, h)
+            lineTo(smooth.last().first, topPad + plotH)
+            lineTo(smooth.first().first, topPad + plotH)
             close()
         }
         fill.shader = LinearGradient(0f, 0f, 0f, h, Accents.withAlpha(Palette.ACCENT_MID, 0x40), Accents.withAlpha(Palette.ACCENT_MID, 0), Shader.TileMode.CLAMP)
