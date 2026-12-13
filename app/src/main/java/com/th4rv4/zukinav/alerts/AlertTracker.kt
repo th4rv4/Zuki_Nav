@@ -54,6 +54,16 @@ sealed interface Alert {
     data object ClearMessages : Alert
 }
 
+/** For the log: what kind of alert it is, never who it's from. */
+fun Alert.forLog(): String = when (this) {
+    is Alert.Ringing -> "Ringing (${if (whatsapp) "WhatsApp" else "phone"} call)"
+    is Alert.Answered -> "Answered (${if (whatsapp) "WhatsApp" else "phone"} call)"
+    is Alert.Missed -> "Missed (${if (whatsapp) "WhatsApp" else "phone"}, $count missed${if (fleeting) ", passing" else ""})"
+    is Alert.Message -> "Message (${if (whatsapp) "WhatsApp" else "SMS"}, $count unread${if (fleeting) ", passing" else ""})"
+    Alert.ClearMissed -> "Clear missed calls"
+    Alert.ClearMessages -> "Clear messages"
+}
+
 /**
  * Turns notifications into dash alerts, the way Suzuki Ride Connect uses
  * the phone's call state and incoming messages:

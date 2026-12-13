@@ -50,7 +50,7 @@ object Parking {
         Thread {
             val place = Places.name(ctx, lat, lng)
             Prefs(ctx).parkedSpot = encode(Parked(lat, lng, at, place))
-            AppLog.d("Parking", "Parked spot saved" + (place?.let { " near $it" } ?: ""))
+            AppLog.d("Parking", "Parked spot saved" + if (place != null) ", with its place name" else "")
             main.post { listeners.forEach { it() } }
         }.start()
     }

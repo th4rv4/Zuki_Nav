@@ -15,12 +15,15 @@ import com.th4rv4.zukinav.alerts.AutoReply
 import com.th4rv4.zukinav.alerts.CallFilter
 import com.th4rv4.zukinav.alerts.ContactNames
 import com.th4rv4.zukinav.alerts.Notice
+import com.th4rv4.zukinav.alerts.ParkedAlerts
+import com.th4rv4.zukinav.alerts.forLog
 import com.th4rv4.zukinav.ble.ClusterLink
 import com.th4rv4.zukinav.protocol.ClusterIcon
 import com.th4rv4.zukinav.protocol.SuzukiFrames
 import com.th4rv4.zukinav.service.DashService
 import com.th4rv4.zukinav.util.AppLog
 import com.th4rv4.zukinav.util.Clock
+import com.th4rv4.zukinav.util.LogPrivacy
 import com.th4rv4.zukinav.util.Prefs
 import com.th4rv4.zukinav.util.SimHooks
 import java.time.LocalTime
@@ -96,22 +99,34 @@ class MapsNavListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (isMapsGuidance(sbn)) handle(sbn) else if (sbn.packageName != packageName) {
+            if (!watchingAlerts()) return
             val n = notice(sbn)
             if (AlertTracker.isWhatsApp(n.pkg) && n.category == AlertTracker.CATEGORY_CALL) {
                 val group = sbn.notification.extras.getBoolean(EXTRA_WA_GROUP_CALL)
+                val buttons = sbn.notification.actions?.joinToString("/") { it.title?.toString().orEmpty() }
                 AppLog.d(
                     "Calls",
                     "WhatsApp call notification: type ${n.callType}, group call $group, " +
-                        "ongoing ${n.ongoing}, summary ${n.groupSummary}, \"${n.text}\"",
+                        "ongoing ${n.ongoing}, summary ${n.groupSummary}, buttons ${buttons ?: "none"}",
                 )
             } else if (AlertTracker.isWhatsApp(n.pkg) && n.category == AlertTracker.CATEGORY_MISSED_CALL) {
-                AppLog.d("Calls", "WhatsApp missed-call notification: summary ${n.groupSummary}, \"${n.title}\", \"${n.text}\"")
+                AppLog.d("Calls", "WhatsApp missed-call notification: summary ${n.groupSummary}, \"${LogPrivacy.maskWords(n.text)}\"")
             }
             if (declineIfUnknown(sbn, n)) return
             autoReply.onNotification(sbn, DashService.linkState == ClusterLink.State.READY)
             deliver(alerts.posted(n, Clock.now()))
         }
     }
+
+    /**
+     * Calls and messages are only looked at while the bike is on (a dash
+     * dropout mid-ride counts as on), when the rider keeps them for the next
+     * ride, or when unknown callers are declined at all times. Otherwise the
+     * app leaves them alone, and nothing about them is logged.
+     */
+    private fun watchingAlerts(): Boolean =
+        DashService.onBikeNow || prefs.parkedCalls != ParkedAlerts.NEVER ||
+            prefs.parkedMessages != ParkedAlerts.NEVER || (prefs.rejectUnknown && prefs.rejectAlways)
 
     /** Why the last notification went, for the log. */
     private var removeReason = 0
@@ -374,7 +389,7 @@ class MapsNavListener : NotificationListenerService() {
                 is Alert.Message, Alert.ClearMessages -> prefs.messageAlerts
             }
             if (!wanted) continue
-            AppLog.d("Alert", a.toString())
+            AppLog.d("Alert", a.forLog())
             DashService.sendAlert(a, prefs.parkedFor(a))
         }
     }
@@ -445,7 +460,9 @@ class MapsNavListener : NotificationListenerService() {
         if (icon != null) lastIcon = icon
 
         // Maps reposts every second or so: log only what changed.
-        val logLine = "title=\"$title\" text=\"$text\" sub=\"$sub\" -> ${icon?.label} [$source]"
+        // Road and place names stay out of the log; the shape of the text is what matters.
+        val logLine = "title=\"${LogPrivacy.maskWords(title)}\" text=\"${LogPrivacy.maskWords(text)}\" " +
+            "sub=\"${LogPrivacy.maskWords(sub)}\" -> ${icon?.label} [$source]"
         if (logLine != lastLogLine) {
             AppLog.d("Maps", logLine)
             lastLogLine = logLine
@@ -507,7 +524,8 @@ class MapsNavListener : NotificationListenerService() {
         lastExtrasKeys = keys
         val dump = keys.sorted().joinToString("; ") { k ->
             when (val v = e.get(k)) {
-                is CharSequence, is Number, is Boolean -> "$k=$v"
+                is CharSequence -> "$k=${LogPrivacy.maskWords(v.toString())}"
+                is Number, is Boolean -> "$k=$v"
                 is List<*> -> "$k=[${v.size} x ${v.firstOrNull()?.javaClass?.simpleName}]"
                 is Array<*> -> "$k=[${v.size} x ${v.firstOrNull()?.javaClass?.simpleName}]"
                 null -> "$k=null"

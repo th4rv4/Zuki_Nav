@@ -23,6 +23,7 @@ import android.text.format.DateFormat
 import com.th4rv4.zukinav.R
 import com.th4rv4.zukinav.alerts.Alert
 import com.th4rv4.zukinav.alerts.ParkedAlerts
+import com.th4rv4.zukinav.alerts.forLog
 import com.th4rv4.zukinav.ble.ClusterLink
 import com.th4rv4.zukinav.fuel.FuelStore
 import com.th4rv4.zukinav.fuel.Refill
@@ -602,7 +603,8 @@ class DashService : Service(), ClusterLink.Listener {
         if (helloLeft > 0) {
             val first = name != null && prefs.isFirstPairing(name)
             val hello = SuzukiFrames.hello(prefs.riderName, first, mode)
-            if (helloLeft == 4) AppLog.d("Dash", "-> ${SuzukiFrames.hex(hello)} (hello, ${model.displayName})")
+            // The hello carries the rider's name, so its bytes aren't logged.
+            if (helloLeft == 4) AppLog.d("Dash", "-> hello (${model.displayName}, ${hello.size} bytes)")
             link.send(hello)
             helloLeft--
             if (helloLeft == 0) {
@@ -850,11 +852,12 @@ class DashService : Service(), ClusterLink.Listener {
             // ended. Closing the call first, the way an answered call does,
             // takes it down straight away.
             val close = SuzukiFrames.call(alert.caller, ringing = false, whatsapp = alert.whatsapp, mode = mode)
-            AppLog.d("Dash", "-> ${SuzukiFrames.hex(close)} (call ended)")
+            AppLog.d("Dash", "-> call ended")
             repeat(3) { i -> main.postDelayed({ link.send(close) }, i * 200L) }
             after = 600L
         }
-        AppLog.d("Dash", "-> ${SuzukiFrames.hex(frame)} (alert)")
+        // The frame carries the caller's or sender's name: log only what it is.
+        AppLog.d("Dash", "-> ${alert.forLog()}")
         repeat(3) { i -> main.postDelayed({ link.send(frame) }, after + i * 200L) }
     }
 
@@ -1068,6 +1071,10 @@ class DashService : Service(), ClusterLink.Listener {
 
         val linkState: ClusterLink.State
             get() = instance?.link?.state ?: ClusterLink.State.DISCONNECTED
+
+        /** The dash is connected, or dropped out mid-ride and hasn't been judged off. */
+        val onBikeNow: Boolean
+            get() = instance?.let { it.link.state == ClusterLink.State.READY || it.onBike } ?: false
 
         /** Live readings from the dash, or null when not connected or none yet. */
         val liveBike: BikeData?

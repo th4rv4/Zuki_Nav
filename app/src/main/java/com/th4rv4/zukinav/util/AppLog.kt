@@ -62,6 +62,7 @@ object AppLog {
         val d = File(ctx.applicationContext.filesDir, "logs").apply { mkdirs() }
         synchronized(lines) {
             if (dir != null) return
+            scrubOnce(d)
             // What was logged before this run, so the log screen still shows it.
             val earlier = try {
                 todayFile(d).takeIf { it.exists() }?.readLines()?.takeLast(MAX).orEmpty()
@@ -139,6 +140,27 @@ object AppLog {
         } catch (e: Exception) {
             Log.d("ZukiNav", "Could not write the log: $e")
         }
+    }
+
+    /**
+     * Older versions logged callers' and senders' names, Maps' road names and
+     * the parked spot's place name. Clean those days once, keeping every
+     * other line for debugging.
+     */
+    private fun scrubOnce(d: File) {
+        // v2: also the dash hello, which carried the rider's name.
+        val done = File(d, ".private-v2")
+        if (done.exists()) return
+        d.listFiles { f -> f.name.startsWith("log-") && f.name.endsWith(".txt") }?.forEach { f ->
+            try {
+                val cleaned = f.readLines().map(LogPrivacy::scrubOld)
+                f.writeText(cleaned.joinToString("") { it + "\n" })
+            } catch (e: Exception) {
+                Log.d("ZukiNav", "Could not clean ${f.name}, removing it: $e")
+                f.delete()
+            }
+        }
+        try { done.createNewFile() } catch (_: Exception) {}
     }
 
     /** Only the last [KEEP_DAYS] days stay. */
