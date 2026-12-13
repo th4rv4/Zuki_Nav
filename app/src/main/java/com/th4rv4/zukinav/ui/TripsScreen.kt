@@ -172,22 +172,52 @@ class TripsScreen(host: MainActivity) : Screen(host) {
         }
 
         val shown = if (starredOnly) all.filter { it.starred } else all
-        list.removeAllViews()
-        var lastDay: String? = null
-        shown.forEach { t ->
-            val day = TripFormat.day(t.start)
-            if (day != lastDay) {
-                list.addView(cap(day).apply { setPadding(ui.dp(4), if (lastDay == null) 0 else ui.dp(6), 0, 0) })
-                lastDay = day
-            }
-            list.addView(row(t))
-        }
+        buildList(shown)
         empty.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
         empty.text = when {
             starredOnly && all.isNotEmpty() -> "No starred trips. Star a trip to keep it; older trips are removed after 300 rides."
             !prefs.recordTrips -> "Trip recording is off. Turn on Record Trips in Settings."
             else -> "No trips yet. Rides are saved when the dash is connected, from ignition on to ignition off."
         }
+    }
+
+    /** What the list was last built from; the same trips on the same day aren't built again. */
+    private var builtFor: Any? = null
+    private var building: Runnable? = null
+
+    /**
+     * The trip cards. Opening the tab used to build every card at once, which
+     * froze it for a moment with many trips. Now an unchanged list is left as
+     * it is, and a new one shows its first cards at once and adds the rest a
+     * few at a time.
+     */
+    private fun buildList(shown: List<Trip>) {
+        val key = listOf(shown, starredOnly, java.time.LocalDate.now())
+        if (key == builtFor) return
+        builtFor = key
+        building?.let { list.removeCallbacks(it) }
+        list.removeAllViews()
+        var lastDay: String? = null
+        var next = 0
+        fun add(until: Int) {
+            while (next < minOf(until, shown.size)) {
+                val t = shown[next++]
+                val day = TripFormat.day(t.start)
+                if (day != lastDay) {
+                    list.addView(cap(day).apply { setPadding(ui.dp(4), if (lastDay == null) 0 else ui.dp(6), 0, 0) })
+                    lastDay = day
+                }
+                list.addView(row(t))
+            }
+        }
+        add(FIRST_CARDS)
+        val more = object : Runnable {
+            override fun run() {
+                add(next + CARDS_PER_STEP)
+                building = if (next < shown.size) this.also { list.post(it) } else null
+            }
+        }
+        if (next < shown.size) { building = more; list.post(more) }
     }
 
     private fun stat() = android.widget.TextView(ui.ctx).apply {
@@ -255,4 +285,11 @@ class TripsScreen(host: MainActivity) : Screen(host) {
     }
 
     private fun small(s: String) = stat().apply { text = s; textSize = 19f }
+
+    private companion object {
+        /** Cards built right away: about two screens. */
+        const val FIRST_CARDS = 12
+        /** Cards added per frame after that. */
+        const val CARDS_PER_STEP = 8
+    }
 }
