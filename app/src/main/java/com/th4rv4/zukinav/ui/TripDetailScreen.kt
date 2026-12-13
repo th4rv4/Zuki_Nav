@@ -271,7 +271,7 @@ class TripDetailScreen(host: MainActivity, private val id: Long) : Screen(host) 
             grid.addView(ui.text("Motion", 15f, Palette.TEXT, Ui.Weight.MEDIUM).apply { setPadding(ui.dp(4), ui.dp(10), 0, ui.dp(2)) })
             grid.addView(ui.hstack(8,
                 cell("Max Lean", "${m.leftDeg.toInt()}° L · ${m.rightDeg.toInt()}° R", RouteView.LEAN_COLORS.last()),
-                cell("Peak Cornering", String.format(java.util.Locale.US, "%.2f g", m.cornerG)),
+                cell("Lateral G (From Lean)", String.format(java.util.Locale.US, "%.2f g", m.cornerG)),
                 weighted = true))
             grid.addView(ui.hstack(8,
                 cell("Hardest Braking", if (m.brakes > 0) String.format(java.util.Locale.US, "%.2f g", m.brakeG) else "None",

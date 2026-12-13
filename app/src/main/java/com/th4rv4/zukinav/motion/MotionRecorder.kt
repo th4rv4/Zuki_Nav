@@ -10,12 +10,14 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Handler
+import android.os.Build
 import android.os.HandlerThread
 import android.os.SystemClock
 import com.th4rv4.zukinav.service.DashService
 import com.th4rv4.zukinav.util.AppLog
 import com.th4rv4.zukinav.util.Clock
 import com.th4rv4.zukinav.util.Places
+import com.th4rv4.zukinav.util.Prefs
 import kotlin.math.abs
 
 /**
@@ -81,11 +83,20 @@ object MotionRecorder {
         recordingId = null
     }
 
+    /** The Save Raw Readings For Testing switch changed: starts or stops saving at once, mid-ride too. Main thread. */
+    fun rawChanged() {
+        val c = appContext ?: return
+        handler?.post { session.setRaw(Prefs(c).motionRaw) }
+    }
+
     private val session = Session()
 
     /** Forward is learned again only when most of the last [VOTES] clear GPS checks disagree with it. */
     private const val VOTES = 8
     private const val VOTES_AGAINST = 6
+
+    /** The kinds of row in a raw-readings file that are counted (see [RawRows]). */
+    private const val RAW_KINDS = "GANRPCYFK"
 
     /** All state lives on the motion thread. */
     private class Session : SensorEventListener {
@@ -153,6 +164,14 @@ object MotionRecorder {
         private var startMs = 0L
         private val out = ArrayList<String>()
 
+        // Raw readings, when the rider asked for them (Bike › Motion).
+        private var raw: RawWriter? = null
+        private var sm: SensorManager? = null
+        private var rawAccel: Sensor? = null
+        private var rawT0 = 0L
+        private var rawName = ""
+        private val rawCount = LongArray(RAW_KINDS.length)
+
         @SuppressLint("MissingPermission")
         fun begin(c: Context, rideId: Long) {
             if (active) return
@@ -160,6 +179,7 @@ object MotionRecorder {
             startMs = SystemClock.elapsedRealtime()
             resetCounters()
             val sm = c.getSystemService(SensorManager::class.java)
+            this.sm = sm
             val rv = sm?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
             val gyro = sm?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
             val lin = sm?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
@@ -182,12 +202,84 @@ object MotionRecorder {
             } else {
                 AppLog.d("Motion", "GPS off or not allowed: no lean or g-force this time")
             }
+            if (Prefs(c).motionRaw) openRaw()
+        }
+
+        /** The switch was flipped while a ride is being measured. */
+        fun setRaw(on: Boolean) {
+            if (!active) return
+            if (on && raw == null) openRaw() else if (!on) closeRaw("switched off")
+        }
+
+        private fun openRaw() {
+            val c = ctx ?: return
+            val manager = sm ?: return
+            val wall = System.currentTimeMillis()
+            val file = MotionRawStore.file(c, id, wall)
+            val w = RawWriter(file)
+            if (w.full) {
+                AppLog.d("Motion", "Raw readings: could not open a file to save them in")
+                return
+            }
+            rawT0 = SystemClock.elapsedRealtimeNanos()
+            rawName = file.name
+            rawCount.fill(0)
+            raw = w
+            rawAccel = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.also {
+                manager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME, MotionRecorder.handler)
+            }
+            val info = ArrayList<Pair<String, String>>()
+            info += "format" to "1"
+            info += "session" to file.nameWithoutExtension
+            info += "ride" to id.toString()
+            info += "t0ns" to rawT0.toString()
+            info += "wallMs" to wall.toString()
+            info += "phone" to "${Build.MANUFACTURER}_${Build.MODEL}"
+            info += "android" to "${Build.VERSION.RELEASE}_sdk${Build.VERSION.SDK_INT}"
+            info += "app" to (try { c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "?" } catch (_: Exception) { "?" })
+            info += "requestedRate" to "SENSOR_DELAY_GAME"
+            for ((tag, type) in listOf(
+                "gyro" to Sensor.TYPE_GYROSCOPE, "rotation" to Sensor.TYPE_GAME_ROTATION_VECTOR,
+                "linear" to Sensor.TYPE_LINEAR_ACCELERATION, "accel" to Sensor.TYPE_ACCELEROMETER,
+            )) {
+                val s = manager.getDefaultSensor(type)
+                info += tag to if (s == null) "none" else
+                    "${s.name}/${s.vendor}/minDelayUs${s.minDelay}/maxDelayUs${s.maxDelay}/res${s.resolution}/mA${s.power}/fifo${s.fifoMaxEventCount}"
+            }
+            w.line(RawRows.header(info))
+            AppLog.d("Motion", "Raw readings: saving to $rawName")
+        }
+
+        private fun closeRaw(why: String) {
+            val w = raw ?: return
+            raw = null
+            sm?.let { m -> rawAccel?.let { m.unregisterListener(this, it) } }
+            rawAccel = null
+            w.line(RawRows.end(RAW_KINDS.indices.map { RAW_KINDS[it].toString() to rawCount[it] }))
+            w.close()
+            AppLog.d("Motion", "Raw readings: stopped ($why), file $rawName")
+        }
+
+        private fun rawT(ns: Long) = ns - rawT0
+
+        private fun rawLine(kind: Char, line: String) {
+            val w = raw ?: return
+            val i = RAW_KINDS.indexOf(kind)
+            if (i >= 0) rawCount[i]++
+            w.line(line)
+            if (w.full) closeRaw("file full")
+        }
+
+        /** A calibration event, in words, for the raw file. */
+        private fun rawNote(text: String) {
+            if (raw != null) rawLine('K', RawRows.note(rawT(SystemClock.elapsedRealtimeNanos()), text))
         }
 
         fun end(why: String) {
             if (!active) return
             active = false
             val c = ctx ?: return
+            closeRaw(why)
             c.getSystemService(SensorManager::class.java)?.unregisterListener(this)
             try { c.getSystemService(LocationManager::class.java)?.removeUpdates(gps) } catch (_: Exception) {}
             val mins = (SystemClock.elapsedRealtime() - startMs) / 60_000
@@ -205,7 +297,7 @@ object MotionRecorder {
             )
             AppLog.d(
                 "Motion",
-                "Max lean %.0f° R / %.0f° L, peak cornering %.2f g, hard braking $brakes (max %.2f g), hard acceleration $accels (max %.2f g), $ignoredPushes pushes not matched by GPS"
+                "Max lean %.0f° R / %.0f° L, lateral g from lean %.2f, hard braking $brakes (max %.2f g), hard acceleration $accels (max %.2f g), $ignoredPushes pushes not matched by GPS"
                     .format(peak.right, peak.left, cornerG, brakeMax, accelMax),
             )
         }
@@ -224,6 +316,7 @@ object MotionRecorder {
 
         override fun onSensorChanged(e: SensorEvent) {
             if (!active) return
+            if (raw != null) rawSensor(e)
             when (e.sensor.type) {
                 Sensor.TYPE_GAME_ROTATION_VECTOR -> {
                     SensorManager.getRotationMatrixFromVector(r, e.values)
@@ -232,6 +325,18 @@ object MotionRecorder {
                 }
                 Sensor.TYPE_GYROSCOPE -> onGyro(e)
                 Sensor.TYPE_LINEAR_ACCELERATION -> onPush(e)
+            }
+        }
+
+        /** One sensor reading into the raw file, with the sensor's own timestamp. */
+        private fun rawSensor(e: SensorEvent) {
+            val t = rawT(e.timestamp)
+            val v = e.values
+            when (e.sensor.type) {
+                Sensor.TYPE_GYROSCOPE -> rawLine('G', RawRows.gyro(t, v[0].toDouble(), v[1].toDouble(), v[2].toDouble(), e.accuracy))
+                Sensor.TYPE_ACCELEROMETER -> rawLine('A', RawRows.accel(t, v[0].toDouble(), v[1].toDouble(), v[2].toDouble(), e.accuracy))
+                Sensor.TYPE_LINEAR_ACCELERATION -> rawLine('N', RawRows.linear(t, v[0].toDouble(), v[1].toDouble(), v[2].toDouble(), e.accuracy))
+                Sensor.TYPE_GAME_ROTATION_VECTOR -> rawLine('R', RawRows.rotation(t, v, e.accuracy))
             }
         }
 
@@ -257,6 +362,7 @@ object MotionRecorder {
             val nowMs = SystemClock.elapsedRealtime()
             if (gpsFresh(nowMs) && speedMs * 3.6 >= MotionMath.MIN_LEAN_KMH) {
                 val lean = MotionMath.leanDeg(speedMs, yawLp)
+                if (raw != null) rawLine('C', RawRows.lean(rawT(t), wz, yawLp, bias, lean))
                 if (abs(lean) <= MotionMath.MAX_LEAN_DEG) interval += nowMs to lean
             }
         }
@@ -279,6 +385,7 @@ object MotionRecorder {
             if (spin > 1.0) {
                 if (!stopSkipLogged && t - stopNotedNs > 3_000_000_000L) {
                     AppLog.d("Motion", "Stop: phone being handled, drift check skipped")
+                    rawNote("stop drift skipped, phone handled")
                     stopSkipLogged = true
                 }
                 stillSinceNs = 0; stillSum = 0.0; stillSq = 0.0; stillN = 0
@@ -295,9 +402,11 @@ object MotionRecorder {
                     bias = if (biasStops == 0) mean else bias * 0.5 + mean * 0.5
                     biasStops++
                     AppLog.d("Motion", "Stop: gyro drift %.4f rad/s (shake %.2f)".format(mean, sd))
+                    rawNote("stop drift measured %.5f rad/s shake %.3f".format(java.util.Locale.US, mean, sd))
                     stopMeasured = true   // once per stop
                 } else if (!stopSkipLogged) {
                     AppLog.d("Motion", "Stop: too much movement to check drift (avg %.3f, shake %.2f rad/s)".format(mean, sd))
+                    rawNote("stop drift skipped, avg %.4f shake %.3f".format(java.util.Locale.US, mean, sd))
                     stopSkipLogged = true
                 }
                 stillSinceNs = 0; stillSum = 0.0; stillSq = 0.0; stillN = 0
@@ -343,6 +452,7 @@ object MotionRecorder {
             learner.reset(); fwd = null; events.reset(); pending.clear(); votes.clear(); longLp = 0.0
             relearns++
             AppLog.d("Motion", "Learning forward again: $why")
+            rawNote("forward lost: $why")
         }
 
         fun onLocationChanged(loc: Location) {
@@ -352,6 +462,7 @@ object MotionRecorder {
                 (!loc.hasSpeedAccuracy() || loc.speedAccuracyMetersPerSecond <= 2f)
             val prev = lastFix
             val dt = if (lastFixMs == 0L) 0.0 else (nowMs - lastFixMs) / 1000.0
+            if (raw != null) rawFix(loc, good)
             if (!good) {
                 if (dt in 0.0..5.0) gpsPoorMs += (dt * 1000).toLong()
                 interval.clear(); gyroTurn = 0.0; pushSum.fill(0.0); pushN = 0
@@ -371,8 +482,25 @@ object MotionRecorder {
                 commit(nowMs)
             }
             settle(nowMs, loc)
+            if (raw != null) {
+                rawLine('F', RawRows.forward(rawT(SystemClock.elapsedRealtimeNanos()), learner.samples, fwd != null, relearns))
+                raw?.flush()
+            }
             pushSum.fill(0.0); pushN = 0; gyroTurn = 0.0
             lastFix = loc; lastFixMs = nowMs; speedMs = speed; speedAtMs = nowMs
+        }
+
+        /** A GPS fix into the raw file, only when it arrives: speed, bearing and how far to trust them. Never the place. */
+        private fun rawFix(loc: Location, good: Boolean) {
+            rawLine('P', RawRows.fix(
+                rawT(SystemClock.elapsedRealtimeNanos()), loc.elapsedRealtimeNanos - rawT0,
+                if (loc.hasSpeed()) loc.speed.toDouble() else null,
+                if (loc.hasSpeedAccuracy()) loc.speedAccuracyMetersPerSecond.toDouble() else null,
+                if (loc.hasBearing()) loc.bearing.toDouble() else null,
+                if (loc.hasBearingAccuracy()) loc.bearingAccuracyDegrees.toDouble() else null,
+                if (loc.hasAccuracy()) loc.accuracy.toDouble() else null,
+                good, loc.time,
+            ))
         }
 
         private fun learnForward(aGps: Double, nowMs: Long) {
@@ -402,6 +530,7 @@ object MotionRecorder {
                 if (first) {
                     if (lockedAfterS < 0) lockedAfterS = (nowMs - startMs) / 1000
                     AppLog.d("Motion", "Forward learned after ${(nowMs - startMs) / 1000} s")
+                    rawNote("forward learned after ${(nowMs - startMs) / 1000} s")
                 }
             }
         }
@@ -421,6 +550,7 @@ object MotionRecorder {
             val gpsYaw = MotionMath.gpsYawRate(prev.bearing.toDouble(), loc.bearing.toDouble(), dt)
             val gyroYaw = gyroTurn / dt
             val offDeg = Math.toDegrees(abs(gyroYaw - gpsYaw) * dt)
+            if (raw != null) rawLine('Y', RawRows.heading(rawT(SystemClock.elapsedRealtimeNanos()), gpsYaw, gyroYaw, offDeg))
             if (offDeg > 12) {
                 bodySkippedS += dt
                 interval.clear()

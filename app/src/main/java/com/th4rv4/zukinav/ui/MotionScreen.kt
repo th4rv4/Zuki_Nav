@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.Switch
 import com.th4rv4.zukinav.R
+import com.th4rv4.zukinav.motion.MotionRecorder
 import com.th4rv4.zukinav.motion.MotionStore
 import com.th4rv4.zukinav.motion.RideMotion
 import com.th4rv4.zukinav.trips.Trip
@@ -48,6 +49,15 @@ class MotionScreen(host: MainActivity) : Screen(host) {
         prefs.motion && prefs.recordRoute && Places.hasPermission(host),
     ) { on -> setMotion(on) }
     private val motionSwitch = motionRow.getChildAt(motionRow.childCount - 1) as Switch
+    private val rawRow = ui.switchRow(
+        "Save Raw Readings For Testing",
+        "Writes sensor and GPS readings to a separate diagnostic file for this ride. No location history is stored. Needs Lean & G-Force on.",
+        prefs.motionRaw,
+    ) { on ->
+        prefs.motionRaw = on
+        MotionRecorder.rawChanged()
+        host.toast(if (on) "Raw readings will be saved while a ride is measured" else "Raw readings are off")
+    }
     private var syncing = false
     private var lastTrip: Trip? = null
     private var brakeTrip: Trip? = null
@@ -132,7 +142,7 @@ class MotionScreen(host: MainActivity) : Screen(host) {
             barsCard,
             healthCard,
             ui.sectionHeader(R.drawable.ic_sec_gauge, "Motion Settings"),
-            ui.listCard(motionRow),
+            ui.listCard(motionRow, rawRow),
             ui.infoNote("How Lean Is Worked Out") {
                 host.showInfo(
                     "Lean & G-Force",
@@ -141,7 +151,8 @@ class MotionScreen(host: MainActivity) : Screen(host) {
                         "Nothing is worked out below 15 km/h or while GPS is weak. Head checks and body movement are left out when they don't match the turn GPS saw, " +
                         "and braking or acceleration only counts when GPS saw the speed really change.\n\n" +
                         "It's the lean the physics needs, not a measurement of the bike itself: tyre width and hanging off can make the real angle differ by a few degrees. " +
-                        "It's the same from ride to ride, so your own rides compare fairly.",
+                        "It's the same from ride to ride, so your own rides compare fairly.\n\n" +
+                        "Lateral g is worked out from the lean (the tangent of the angle), so it's the same estimate shown another way, not a second measurement.",
                 )
             },
         )
@@ -193,7 +204,7 @@ class MotionScreen(host: MainActivity) : Screen(host) {
             accelDial.set(m.accelG.takeIf { m.accels > 0 }, "Hardest acceleration")
             brakeCount.text = if (m.brakes > 0) hardWhen(trip, m.brakes) else "None on this ride"
             accelCount.text = if (m.accels > 0) hardWhen(trip, m.accels) else "None on this ride"
-            gFooter.text = "That ride's peak cornering ${String.format(Locale.US, "%.2f", m.cornerG)} g"
+            gFooter.text = "That ride's lateral g from lean ${String.format(Locale.US, "%.2f", m.cornerG)}"
         } else {
             // Each dial shows the latest ride that had a hard one, so a calm ride doesn't blank them.
             val brake = rides.firstOrNull { it.second.brakes > 0 }
@@ -203,7 +214,7 @@ class MotionScreen(host: MainActivity) : Screen(host) {
             accelDial.set(accel?.second?.accelG, "Hardest acceleration")
             brakeCount.text = hardWhen(brake?.first, brake?.second?.brakes ?: 0)
             accelCount.text = hardWhen(accel?.first, accel?.second?.accels ?: 0)
-            gFooter.text = "Last ride's peak cornering ${String.format(Locale.US, "%.2f", m.cornerG)} g · Tap a dial to see its ride"
+            gFooter.text = "Last ride's lateral g from lean ${String.format(Locale.US, "%.2f", m.cornerG)} · Tap a dial to see its ride"
         }
 
         health.removeAllViews()

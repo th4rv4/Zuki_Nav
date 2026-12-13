@@ -216,6 +216,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(K_MOTION, false)
         set(v) = sp.edit().putBoolean(K_MOTION, v).apply()
 
+    /** Save the raw sensor and GPS readings of each measured ride in a separate file, for testing lean and g-force. */
+    var motionRaw: Boolean
+        get() = sp.getBoolean(K_MOTION_RAW, false)
+        set(v) = sp.edit().putBoolean(K_MOTION_RAW, v).apply()
+
     /** How the trip map colours the route: [ROUTE_SPEED], [ROUTE_ENGINE], [ROUTE_MOTION] or [ROUTE_PLAIN]. */
     var routeColours: Int
         get() = sp.getInt(K_ROUTE_COLOURS, ROUTE_SPEED)
@@ -441,6 +446,7 @@ class Prefs(context: Context) {
         private const val K_GREETING_SECS = "greeting_seconds"
         private const val K_TRIPS_ROUTE = "trips_route"
         private const val K_MOTION = "motion"
+        const val K_MOTION_RAW = "motion_raw"
         private const val K_ROUTE_COLOURS = "route_colours"
         private const val K_SHARE_BG = "share_background"
         private const val K_REJECT = "reject_unknown"

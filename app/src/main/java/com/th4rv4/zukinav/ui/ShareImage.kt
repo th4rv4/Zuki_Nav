@@ -54,7 +54,7 @@ object ShareImage {
         Stat("top", "Top Speed", true),
         Stat("engine", "Max Engine Temp", false),
         Stat("lean", "Max Lean", true, motion = true),
-        Stat("corner", "Peak Cornering", false, motion = true),
+        Stat("corner", "Lateral G", false, motion = true),
         Stat("brake", "Hardest Braking", false, motion = true),
     )
 

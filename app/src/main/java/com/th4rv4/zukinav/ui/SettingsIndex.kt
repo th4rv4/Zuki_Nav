@@ -80,6 +80,7 @@ object SettingsIndex {
         Entry("Low Range Warning", "Warns on the Ride tab below some km", "Bike › Fuel", Target.Bike(BIKE_FUEL), "fuel petrol range low empty warning"),
         Entry("Mileage", "km/l, cost per km and range", "Bike › Fuel", Target.Bike(BIKE_FUEL), "fuel petrol economy kmpl average bars"),
         Entry("Lean & G-Force", "Lean angle, cornering and hard braking", "Bike › Motion", Target.Bike(BIKE_MOTION), "lean angle g force gforce corner cornering brake braking acceleration gyro motion sensor"),
+        Entry("Save Raw Readings For Testing", "A diagnostic file of sensor and GPS readings", "Bike › Motion", Target.Bike(BIKE_MOTION), "raw readings diagnostic test testing sensor log debug lean validation"),
         Entry("Service Reminders", "Chain, service and your own jobs", "Bike › Service", Target.Bike(BIKE_SERVICE), "maintenance chain lube oil service reminder"),
         Entry("Papers", "PUC, insurance and licence, with expiry reminders", "Bike › Service", Target.Bike(BIKE_SERVICE), "documents puc pollution insurance licence license dl rc expiry"),
         // Trips tab
