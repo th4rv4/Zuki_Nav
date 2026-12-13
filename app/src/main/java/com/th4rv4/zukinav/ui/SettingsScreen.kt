@@ -99,14 +99,15 @@ class SettingsScreen(host: MainActivity) : Screen(host) {
             riderCard,
             setupBanner,
             ui.listCard(
+                // The bike and staying connected to it, then what reaches the dash.
                 menuRow(PAGE_DASH, R.drawable.ic_sec_gauge, "Dash"),
+                connect,
+                *listOfNotNull(wakeRow).toTypedArray(),
                 menuRow(PAGE_CALLS, R.drawable.ic_set_dialer, "Calls"),
                 menuRow(PAGE_MESSAGES, R.drawable.ic_sec_message, "Messages"),
             ),
             ui.listCard(
                 menuRow(PAGE_APPEARANCE, R.drawable.ic_sec_palette, "Appearance"),
-                connect,
-                *listOfNotNull(wakeRow).toTypedArray(),
                 menuRow(PAGE_BACKUP, R.drawable.ic_set_backup, "Backup & Restore"),
                 menuRow(PAGE_UPDATES, R.drawable.ic_sec_download, "Updates"),
             ),

@@ -298,7 +298,7 @@ class MainActivity : Activity() {
 
     @Deprecated("Back from Setup returns to the tabs")
     override fun onBackPressed() {
-        if (current is TripDetailScreen) showTab(Tab.TRIPS)
+        if (current is TripDetailScreen) backFromTrip()
         else if (current is StopsScreen) showTrip((current as StopsScreen).tripId)
         else if (current is DashTestScreen) showSettingsPage(SettingsScreen.PAGE_TROUBLESHOOTING)
         else if (current is AboutScreen || current is SettingsPage) showTab(Tab.SETTINGS)
@@ -400,9 +400,10 @@ class MainActivity : Activity() {
                 Tab.RIDE -> screen("ride") { RideScreen(this) }
                 Tab.TRIPS -> screen("trips") { TripsScreen(this) }
                 Tab.BIKE -> when (bikeSection) {
-                    BIKE_THERMALS -> screen("thermals") { ThermalsScreen(this) }
+                    BIKE_FUEL -> screen("fuel") { FuelScreen(this) }
                     BIKE_SERVICE -> screen("maintenance") { MaintenanceScreen(this) }
-                    else -> screen("fuel") { FuelScreen(this) }
+                    BIKE_MOTION -> screen("motion") { MotionScreen(this) }
+                    else -> screen("thermals") { ThermalsScreen(this) }
                 }
                 Tab.SETTINGS -> screen("settings") { SettingsScreen(this) }
             },
@@ -417,18 +418,18 @@ class MainActivity : Activity() {
 
     fun showDashTest() = swapTo(screen("dash") { DashTestScreen(this) })
 
-    /** Which part of the Bike tab is open: Fuel, Thermals or Service. */
-    private var bikeSection = BIKE_FUEL
+    /** Which part of the Bike tab is open: Thermals, Fuel, Motion or Service. */
+    private var bikeSection = BIKE_THERMALS
 
-    /** Opens the Bike tab on Fuel, Thermals or Service. */
+    /** Opens the Bike tab on Thermals, Fuel, Motion or Service. */
     fun showBikeSection(section: Int) {
         bikeSection = section
         showTab(Tab.BIKE)
     }
 
-    /** "Bike" and the Fuel / Thermals / Service switcher, at the top of each of the three. */
+    /** "Bike" and the Thermals / Fuel / Motion / Service switcher, at the top of each. */
     fun bikeHeader(section: Int): View {
-        val switcher = ui.segmented(listOf("Fuel", "Thermals", "Service"), section, fill = true, stay = false) { i ->
+        val switcher = ui.segmented(listOf("Thermals", "Fuel", "Motion", "Service"), section, fill = true, stay = false) { i ->
             if (i != bikeSection) showBikeSection(i)
         }
         return ui.vstack(
@@ -457,8 +458,15 @@ class MainActivity : Activity() {
 
     /** Opens one trip's details, with the Trips tab still selected. */
     fun showTrip(id: Long) {
+        tripReturn = currentTab ?: Tab.TRIPS
         swapTo(TripDetailScreen(this, id))
     }
+
+    /** The tab a trip was opened from (Trips, or Bike › Thermals / Motion), so Back returns there. */
+    private var tripReturn = Tab.TRIPS
+
+    /** Back from a trip: to the page it was opened from. */
+    fun backFromTrip() = showTab(tripReturn)
 
     /** A merged trip's stops, with the Trips tab still selected. */
     fun showStops(tripId: Long) {
@@ -928,9 +936,11 @@ class MainActivity : Activity() {
         private const val REQ_NOTIFICATIONS = 9
         private const val REQ_CONTACTS = 10
         const val RIDE_CONNECT_PKG = "suzuki.com.suzuki"
-        const val BIKE_FUEL = 0
-        const val BIKE_THERMALS = 1
-        const val BIKE_SERVICE = 2
+        // In the order the Bike tab's switcher shows them.
+        const val BIKE_THERMALS = 0
+        const val BIKE_FUEL = 1
+        const val BIKE_MOTION = 2
+        const val BIKE_SERVICE = 3
         private const val REQ_LOCATION = 2
         private const val REQ_LOCATION_BG = 3
         private const val STATE_TAB = "tab"

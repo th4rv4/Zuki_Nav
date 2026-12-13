@@ -1,0 +1,67 @@
+package com.th4rv4.zukinav.motion
+
+/**
+ * One ride's lean and g-force, put together from its motion file (see
+ * [MotionStore]). A ride can be several stretches (the bike switched off and
+ * on again), each with its own summary line: peaks take the highest, counts
+ * add up.
+ */
+data class RideMotion(
+    val rightDeg: Double,
+    val leftDeg: Double,
+    val cornerG: Double,
+    val brakeG: Double,
+    val brakes: Int,
+    val accelG: Double,
+    val accels: Int,
+    // How the sensors did, for "How It's Doing"
+    val minutes: Long,
+    val hz: Double,
+    val gaps: Int,
+    val maxGapMs: Long,
+    val gpsPoorS: Long,
+    val bodySkippedS: Long,
+    val stops: Int,
+    val forwardAfterS: Long?,
+    val relearns: Int,
+) {
+    val maxLeanDeg: Double get() = maxOf(rightDeg, leftDeg)
+
+    companion object {
+        /** Null when the ride has no finished stretch yet. */
+        fun parse(lines: List<String>): RideMotion? {
+            val stretches = lines.filter { it.startsWith("S ") }.map { line ->
+                line.removePrefix("S ").split(' ').mapNotNull {
+                    val i = it.indexOf('=')
+                    if (i <= 0) null else it.substring(0, i) to it.substring(i + 1)
+                }.toMap()
+            }
+            if (stretches.isEmpty()) return null
+            fun d(m: Map<String, String>, k: String) = m[k]?.toDoubleOrNull() ?: 0.0
+            fun l(m: Map<String, String>, k: String) = m[k]?.toLongOrNull() ?: 0L
+            val minutes = stretches.sumOf { l(it, "minutes") }
+            val hz = if (minutes > 0) stretches.sumOf { d(it, "hz") * l(it, "minutes") } / minutes else stretches.maxOf { d(it, "hz") }
+            val right = stretches.maxOf { d(it, "right") }
+            val left = stretches.maxOf { d(it, "left") }
+            return RideMotion(
+                rightDeg = right,
+                leftDeg = left,
+                // From the deepest lean held, so it always matches the lean shown.
+                cornerG = kotlin.math.tan(Math.toRadians(maxOf(right, left))),
+                brakeG = stretches.maxOf { d(it, "brakeG") },
+                brakes = stretches.sumOf { l(it, "brakes").toInt() },
+                accelG = stretches.maxOf { d(it, "accelG") },
+                accels = stretches.sumOf { l(it, "accels").toInt() },
+                minutes = minutes,
+                hz = hz,
+                gaps = stretches.sumOf { l(it, "gaps").toInt() },
+                maxGapMs = stretches.maxOf { l(it, "maxGapMs") },
+                gpsPoorS = stretches.sumOf { l(it, "gpsPoorS") },
+                bodySkippedS = stretches.sumOf { d(it, "bodySkippedS").toLong() },
+                stops = stretches.sumOf { l(it, "stops").toInt() },
+                forwardAfterS = stretches.map { l(it, "forwardAfterS") }.firstOrNull { it >= 0 },
+                relearns = stretches.sumOf { l(it, "relearns").toInt() },
+            )
+        }
+    }
+}

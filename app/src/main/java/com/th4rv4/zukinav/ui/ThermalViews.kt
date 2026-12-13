@@ -193,6 +193,8 @@ class TripHeatBarsView(ctx: Context) : View(ctx) {
     private var values: List<Int> = emptyList()
     private var colorOf: (Int) -> Int = { Palette.ACCENT_MID }
     var onPick: ((Int) -> Unit)? = null
+    /** After each bar's number, e.g. "°". */
+    var suffix = ""
 
     fun set(v: List<Int>, color: (Int) -> Int) {
         values = v
@@ -221,7 +223,7 @@ class TripHeatBarsView(ctx: Context) : View(ctx) {
             bar.shader = LinearGradient(0f, barTop, 0f, height.toFloat(), colorOf(v), Palette.ACCENT, Shader.TileMode.CLAMP)
             canvas.drawRoundRect(rect, 5 * d, 5 * d, bar)
             label.color = Palette.MUTED
-            canvas.drawText(v.toString(), left + w / 2, barTop - 4 * d, label)
+            canvas.drawText(v.toString() + suffix, left + w / 2, barTop - 4 * d, label)
         }
     }
 

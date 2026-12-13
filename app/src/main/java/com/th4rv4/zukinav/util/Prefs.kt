@@ -211,6 +211,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(K_TRIPS_ROUTE, false)
         set(v) = sp.edit().putBoolean(K_TRIPS_ROUTE, v).apply()
 
+    /** Lean & G-Force: measure lean, cornering and hard braking while the route is recorded. */
+    var motion: Boolean
+        get() = sp.getBoolean(K_MOTION, false)
+        set(v) = sp.edit().putBoolean(K_MOTION, v).apply()
+
     /** How the trip map colours the route: [ROUTE_SPEED], [ROUTE_ENGINE] or [ROUTE_PLAIN]. */
     var routeColours: Int
         get() = sp.getInt(K_ROUTE_COLOURS, ROUTE_SPEED)
@@ -435,6 +440,7 @@ class Prefs(context: Context) {
         private const val K_ALERT_HOT = "alert_overheat_dash"
         private const val K_GREETING_SECS = "greeting_seconds"
         private const val K_TRIPS_ROUTE = "trips_route"
+        private const val K_MOTION = "motion"
         private const val K_ROUTE_COLOURS = "route_colours"
         private const val K_SHARE_BG = "share_background"
         private const val K_REJECT = "reject_unknown"

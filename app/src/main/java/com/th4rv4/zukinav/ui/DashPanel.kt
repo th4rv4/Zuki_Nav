@@ -16,7 +16,7 @@ import java.util.Locale
 
 /**
  * The live card at the top of the Ride tab: the next turn with its distance
- * ring, the speedometer, fuel and ETA. The trip meters sit below it as three
+ * ring, the speedometer, engine temperature, fuel and ETA. The trip meters sit below it as three
  * small cards ([chips]).
  */
 class DashPanel(private val host: MainActivity) {
@@ -98,7 +98,13 @@ class DashPanel(private val host: MainActivity) {
         content.addView(topRow)
         content.addView(View(ui.ctx).apply { setBackgroundColor(Palette.BORDER) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(1)))
-        content.addView(speed, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(190)))
+        // The engine's state (Bike Not Connected, Warming Up, Hot) sits centred in the gap under the speedo's arc.
+        content.addView(android.widget.FrameLayout(ui.ctx).apply {
+            addView(speed, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(190)))
+            addView(engineState, android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
+            ).apply { bottomMargin = ui.dp(4) })
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         fuelRow = LinearLayout(ui.ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -114,8 +120,6 @@ class DashPanel(private val host: MainActivity) {
             )
             setOnClickListener { host.showFuel() }
         }
-        content.addView(fuelRow)
-        content.addView(reserveBanner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.dp(6) })
 
         val engineRow = LinearLayout(ui.ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -128,12 +132,11 @@ class DashPanel(private val host: MainActivity) {
         engineBlock = LinearLayout(ui.ctx).apply {
             orientation = LinearLayout.VERTICAL
             addView(engineRow)
-            addView(engineState, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                gravity = Gravity.END
-                topMargin = ui.dp(6)
-            })
         }
+        // Engine first, then fuel: the same order as the Bike tab.
         content.addView(engineBlock)
+        content.addView(fuelRow)
+        content.addView(reserveBanner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.dp(6) })
 
         etaRow = LinearLayout(ui.ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -268,7 +271,7 @@ class DashPanel(private val host: MainActivity) {
      */
     private fun renderEngine(reading: Int?, live: Boolean) {
         engineBlock.visibility = if (reading == null) View.GONE else View.VISIBLE
-        if (reading == null) return
+        if (reading == null) { engineState.visibility = View.GONE; return }
         if (!live) {
             engineBar.set(null)
             engineText.text = "--"

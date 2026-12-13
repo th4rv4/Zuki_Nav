@@ -24,9 +24,10 @@ object SettingsIndex {
         val words: String = "",
     )
 
-    private const val BIKE_FUEL = 0
-    private const val BIKE_THERMALS = 1
-    private const val BIKE_SERVICE = 2
+    private const val BIKE_THERMALS = MainActivity.BIKE_THERMALS
+    private const val BIKE_FUEL = MainActivity.BIKE_FUEL
+    private const val BIKE_MOTION = MainActivity.BIKE_MOTION
+    private const val BIKE_SERVICE = MainActivity.BIKE_SERVICE
 
     private fun page(key: String) = Target.Page(key)
 
@@ -78,6 +79,7 @@ object SettingsIndex {
         Entry("Ask At Refill", "Litres and amount after a refill", "Bike › Fuel", Target.Bike(BIKE_FUEL), "fuel petrol refill pump price cost amount"),
         Entry("Low Range Warning", "Warns on the Ride tab below some km", "Bike › Fuel", Target.Bike(BIKE_FUEL), "fuel petrol range low empty warning"),
         Entry("Mileage", "km/l, cost per km and range", "Bike › Fuel", Target.Bike(BIKE_FUEL), "fuel petrol economy kmpl average bars"),
+        Entry("Lean & G-Force", "Lean angle, cornering and hard braking", "Bike › Motion", Target.Bike(BIKE_MOTION), "lean angle g force gforce corner cornering brake braking acceleration gyro motion sensor"),
         Entry("Service Reminders", "Chain, service and your own jobs", "Bike › Service", Target.Bike(BIKE_SERVICE), "maintenance chain lube oil service reminder"),
         Entry("Papers", "PUC, insurance and licence, with expiry reminders", "Bike › Service", Target.Bike(BIKE_SERVICE), "documents puc pollution insurance licence license dl rc expiry"),
         // Trips tab

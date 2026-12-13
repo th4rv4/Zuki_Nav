@@ -103,9 +103,9 @@ class TripDetailScreen(host: MainActivity, private val id: Long) : Screen(host) 
         val back = ui.text("‹", 30f, Palette.TEXT).apply {
             isClickable = true
             isFocusable = true
-            contentDescription = "Back to Trips"
+            contentDescription = "Back"
             setPadding(ui.dp(4), 0, ui.dp(14), ui.dp(4))
-            setOnClickListener { host.showTab(MainActivity.Tab.TRIPS) }
+            setOnClickListener { host.backFromTrip() }
         }
         val header = LinearLayout(ui.ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -209,7 +209,7 @@ class TripDetailScreen(host: MainActivity, private val id: Long) : Screen(host) 
     private fun trip(): Trip? = TripStore.all(host).firstOrNull { it.id == id }
 
     private fun render() {
-        val t = trip() ?: run { host.showTab(MainActivity.Tab.TRIPS); return }
+        val t = trip() ?: run { host.backFromTrip(); return }
         val is24 = DateFormat.is24HourFormat(host)
         title.text = TripFormat.title(t)
         star.text = if (t.starred) "★" else "☆"
@@ -250,8 +250,9 @@ class TripDetailScreen(host: MainActivity, private val id: Long) : Screen(host) 
         val maxC = t.maxEngineC
         val avgC = t.avgEngineC
         if (maxC != null && avgC != null) {
-            grid.addView(ui.hstack(8, cell("Max Engine Temp", "$maxC °C", engineColor(maxC)),
-                cell("Average Engine Temp", "$avgC °C", engineColor(avgC)), weighted = true))
+            // Average first, then the top, like the speeds above.
+            grid.addView(ui.hstack(8, cell("Average Engine Temp", "$avgC °C", engineColor(avgC)),
+                cell("Max Engine Temp", "$maxC °C", engineColor(maxC)), weighted = true))
         }
         odo.text = "${TripFormat.odo(t.startOdo)} → ${TripFormat.odo(t.endOdo)}"
 
@@ -378,7 +379,7 @@ class TripDetailScreen(host: MainActivity, private val id: Long) : Screen(host) 
             .setMessage(TripFormat.title(t) + " will be removed.")
             .setPositiveButton("Delete") { _, _ ->
                 TripStore.delete(host, t.id)
-                host.showTab(MainActivity.Tab.TRIPS)
+                host.backFromTrip()
             }
             .setNegativeButton("Cancel", null)
             .show()

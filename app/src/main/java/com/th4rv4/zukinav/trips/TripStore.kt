@@ -3,6 +3,8 @@ package com.th4rv4.zukinav.trips
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import com.th4rv4.zukinav.motion.MotionRecorder
+import com.th4rv4.zukinav.motion.MotionStore
 import com.th4rv4.zukinav.util.AppLog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -33,6 +35,7 @@ object TripStore {
         var recent = 0
         list.removeAll { !it.starred && ++recent > MAX_RECENT }
         RouteStore.prune(ctx, list.map { it.id }.toSet(), RouteRecorder.recordingId)
+        MotionStore.prune(ctx, list.map { it.id }.toSet(), MotionRecorder.recordingId)
     }
 
     fun update(ctx: Context, trip: Trip) = change(ctx) { list ->
@@ -51,6 +54,7 @@ object TripStore {
             list.add(m)
             list.sortByDescending { it.start }
             RouteStore.join(ctx, a.id, b.id)
+            MotionStore.join(ctx, a.id, b.id)
             merged = m
         }
         return merged
@@ -59,6 +63,7 @@ object TripStore {
     fun delete(ctx: Context, id: Long) = change(ctx) { list ->
         list.removeAll { it.id == id }
         RouteStore.delete(ctx, id)
+        MotionStore.delete(ctx, id)
     }
 
     private fun change(ctx: Context, block: (MutableList<Trip>) -> Unit) {

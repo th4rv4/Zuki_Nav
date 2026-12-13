@@ -3,6 +3,8 @@ package com.th4rv4.zukinav.trips
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import com.th4rv4.zukinav.motion.MotionRecorder
+import com.th4rv4.zukinav.motion.MotionStore
 import com.th4rv4.zukinav.nav.RouteWatch
 import com.th4rv4.zukinav.protocol.BikeData
 import com.th4rv4.zukinav.util.AppLog
@@ -54,6 +56,7 @@ object TripLog {
         val id = recorder.active?.start ?: return
         AppLog.d("Trips", "Bike off")
         RouteRecorder.update(ctx, id, null, keyOn = false, routeOpen = RouteWatch.isOpen(ctx))
+        MotionRecorder.pause()
     }
 
     /** The dash dropped out while riding: keep the ride and its route going on GPS. */
@@ -64,6 +67,7 @@ object TripLog {
         bikeOff = false
         val id = recorder.active?.start
         if (id != null && Prefs(ctx).recordRoute) RouteRecorder.update(ctx, id, null, keyOn = true, routeOpen = RouteWatch.isOpen(ctx))
+        if (id != null && Prefs(ctx).recordRoute && Prefs(ctx).motion) MotionRecorder.start(ctx, id)
         changed()
     }
 
@@ -108,6 +112,9 @@ object TripLog {
         val id = recorder.active?.start
         if (prefs.recordRoute && id != null) RouteRecorder.update(ctx, id, d.speedKmh, keyOn = true, routeOpen = routeOpen)
         else if (!prefs.recordRoute && RouteRecorder.recordingId != null) RouteRecorder.stop()
+        // Lean and g-force ride along with the route: same GPS, same setting.
+        if (prefs.recordRoute && prefs.motion && id != null) MotionRecorder.start(ctx, id)
+        else if (MotionRecorder.recordingId != null) MotionRecorder.stop()
         persist(ctx)
         if (wasOff || recorder.justStarted) changed()
     }
@@ -214,10 +221,12 @@ object TripLog {
     private fun save(ctx: Context, trip: Trip): Boolean {
         val prefs = Prefs(ctx)
         if (RouteRecorder.recordingId == trip.id) RouteRecorder.stop()
+        if (MotionRecorder.recordingId == trip.id) MotionRecorder.stop()
         val minKm = if (prefs.skipShortTrips) SHORT_RIDE_KM else 0.1
         if (trip.distanceKm < minKm) {
             AppLog.d("Trips", "Ride of ${trip.distanceKm} km not saved (too short)")
             RouteStore.delete(ctx, trip.id)
+            MotionStore.delete(ctx, trip.id)
             return false
         }
         AppLog.d("Trips", "Ride saved: ${trip.distanceKm} km, top ${trip.topSpeedKmh} km/h")
