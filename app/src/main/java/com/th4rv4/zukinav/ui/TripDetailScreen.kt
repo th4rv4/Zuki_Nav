@@ -390,6 +390,8 @@ class TripDetailScreen(host: MainActivity, private val id: Long) : Screen(host) 
 class ShareSheet(private val host: MainActivity, private val trip: Trip, private val route: List<RoutePoint>) {
     private val ui = host.ui
     private val prefs = host.prefs
+    /** The ride's lean and g-force, if Lean & G-Force was on for it. */
+    private val motion = com.th4rv4.zukinav.motion.RideMotion.parse(com.th4rv4.zukinav.motion.MotionStore.read(host, trip.id))
     private val preview = android.widget.ImageView(ui.ctx).apply {
         adjustViewBounds = true
         maxHeight = ui.dp(340)
@@ -408,7 +410,7 @@ class ShareSheet(private val host: MainActivity, private val trip: Trip, private
 
     private fun refresh() {
         val o = options()
-        preview.setImageBitmap(ShareImage.render(trip, route, o, scale = 0.4f))
+        preview.setImageBitmap(ShareImage.render(trip, route, o, scale = 0.4f, motion = motion))
         preview.background = when (o.background) {
             ShareImage.BG_TRANSPARENT -> ui.rounded(android.graphics.Color.rgb(58, 62, 74), 14)
             else -> null
@@ -443,8 +445,9 @@ class ShareSheet(private val host: MainActivity, private val trip: Trip, private
             prefs.setShareShows("stats", it)
             refresh()
         }
-        ShareImage.STATS.forEach { s ->
-            val available = ShareImage.value(trip, s.key) != null
+        // Lean and g-force rows only for rides that measured them.
+        ShareImage.STATS.filter { !it.motion || motion != null }.forEach { s ->
+            val available = ShareImage.value(trip, s.key, motion) != null
             val row = ui.switchRow(s.label, if (available) null else "Not recorded for this ride", prefs.shareShows(s.key, s.default)) {
                 prefs.setShareShows(s.key, it)
                 refresh()
@@ -461,11 +464,11 @@ class ShareSheet(private val host: MainActivity, private val trip: Trip, private
 
         lateinit var dialog: android.app.Dialog
         val save = ui.button("Save", Ui.Btn.SECONDARY, 48) {
-            val ok = ShareImage.save(host, ShareImage.render(trip, route, options()), "zuki-nav-${trip.id}")
+            val ok = ShareImage.save(host, ShareImage.render(trip, route, options(), motion = motion), "zuki-nav-${trip.id}")
             host.toast(if (ok) "Saved to Pictures/Zuki Nav" else "Couldn't save the image")
         }
         val share = ui.button("Share", Ui.Btn.PRIMARY, 48) {
-            if (!ShareImage.share(host, ShareImage.render(trip, route, options()))) host.toast("Couldn't make the image")
+            if (!ShareImage.share(host, ShareImage.render(trip, route, options(), motion = motion))) host.toast("Couldn't make the image")
             else dialog.dismiss()
         }
         views += ui.hstack(10, save, share, weighted = true)
