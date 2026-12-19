@@ -120,4 +120,121 @@ class MotionMathTest {
         assertEquals(55L, m.forwardAfterS)
         assertNull(RideMotion.parse(listOf("L 1 2")))
     }
+
+    private fun runsOf(speedsKmh: List<Int>, strict: (Int) -> Boolean = { true }): List<SpeedRuns.Run> {
+        val r = SpeedRuns()
+        val out = ArrayList<SpeedRuns.Run>()
+        speedsKmh.forEachIndexed { i, v -> r.add(i * 1000L, v / 3.6, strict(i))?.let { out += it } }
+        return out
+    }
+
+    @Test fun hardStopIsJoinedUpAcrossSeconds() {
+        // 73 down to 35 in three seconds, then easing off: 0.36 g on average.
+        val runs = runsOf(listOf(73, 62, 48, 35, 30, 27, 27, 27))
+        assertEquals(1, runs.size)
+        val run = runs[0]
+        assertEquals(HardEvents.Kind.BRAKING, run.kind)
+        assertEquals(3.0, run.seconds, 0.01)
+        assertEquals(73.0, run.fromMs * 3.6, 0.01)
+        assertEquals(35.0, run.toMs * 3.6, 0.01)
+        assertEquals(0.36, run.g, 0.01)
+        assertFalse(run.relaxed)
+    }
+
+    @Test fun hardLaunchIsFound() {
+        val runs = runsOf(listOf(0, 0, 14, 28, 41, 44, 45))
+        assertEquals(1, runs.size)
+        assertEquals(HardEvents.Kind.ACCELERATION, runs[0].kind)
+        assertEquals(41.0, runs[0].toMs * 3.6, 0.01)
+    }
+
+    @Test fun aSharpLaunchThatEasesOffStillCounts() {
+        // 0 to 15 in one second (0.42 g), then gentler: the average is low, the peak is not.
+        val runs = runsOf(listOf(0, 0, 15, 22, 28, 33, 39, 43))
+        assertEquals(1, runs.size)
+        assertEquals(0.42, runs[0].peakG, 0.01)
+        assertEquals(28.0, runs[0].toMs * 3.6, 0.01)
+    }
+
+    @Test fun dashSeesALaunchEvenWhenItsReadingsLandMidRun() {
+        // GPS: 30 to 60 in two seconds; the dash read 37 before and 57 mid-run, then 71.
+        val run = runsOf(listOf(30, 30, 51, 60, 65), { true })[0]
+        val d = DashTrack()
+        d.add(-4000, 37); d.add(1000, 57); d.add(6000, 71)
+        assertEquals(DashTrack.Verdict.AGREES, d.check(run, 6_100))
+    }
+
+    @Test fun everydayStopsAndLaunchesAreNotHard() {
+        assertTrue(runsOf(listOf(32, 25, 18, 11, 9, 8)).isEmpty())      // 0.2 g
+        assertTrue(runsOf(listOf(0, 8, 16, 24, 30, 34, 36)).isEmpty())  // 0.23 g
+        assertTrue(runsOf(listOf(50, 50, 51, 50, 49)).isEmpty())
+    }
+
+    @Test fun aRunThatLeansOnAShakyFixIsMarked() {
+        val runs = runsOf(listOf(73, 62, 48, 35, 30, 27, 27)) { it >= 2 }
+        assertEquals(1, runs.size)
+        assertTrue(runs[0].relaxed)
+    }
+
+    @Test fun aGapInFixesEndsTheRun() {
+        val r = SpeedRuns()
+        assertNull(r.add(0, 73 / 3.6, true))
+        assertNull(r.add(1000, 67 / 3.6, true))
+        assertNull(r.add(10_000, 20 / 3.6, true))   // ten seconds later: not one stop
+        assertNull(r.add(11_000, 20 / 3.6, true))
+    }
+
+    @Test fun dashAgreesWithARealStop() {
+        val run = runsOf(listOf(73, 62, 48, 35, 30, 27, 27), { it >= 2 })[0]
+        val d = DashTrack()
+        d.add(-1000, 80)
+        assertEquals(DashTrack.Verdict.WAIT, d.check(run, 3_500))
+        d.add(4000, 28)
+        assertEquals(DashTrack.Verdict.AGREES, d.check(run, 4_100))
+    }
+
+    @Test fun dashDisagreesWhenSpeedBarelyMoved() {
+        val run = runsOf(listOf(73, 62, 48, 35, 30, 27, 27), { it >= 2 })[0]
+        val d = DashTrack()
+        d.add(-500, 78)
+        d.add(4500, 77)
+        assertEquals(DashTrack.Verdict.WAIT, d.check(run, 5_000))        // the next reading may still show it
+        assertEquals(DashTrack.Verdict.DISAGREES, d.check(run, 9_500))
+    }
+
+    @Test fun dashWithNothingNearbyGivesNoAnswer() {
+        val run = runsOf(listOf(73, 62, 48, 35, 30, 27, 27), { it >= 2 })[0]
+        val d = DashTrack()
+        assertEquals(DashTrack.Verdict.NO_DATA, d.check(run, 4_000))
+        d.add(-500, 80)
+        assertEquals(DashTrack.Verdict.NO_DATA, d.check(run, 30_000))   // gave up waiting
+    }
+
+    @Test fun dashScaleIsLearnedFromSteadyRiding() {
+        val d = DashTrack()
+        repeat(60) { d.learn(54, 50 / 3.6) }   // dash 54 when GPS says 50: 1.08
+        assertEquals(1.08, d.scale, 0.01)
+        repeat(60) { d.learn(60, 50 / 3.6) }   // 1.2
+        assertEquals(1.2, d.scale, 0.02)
+        d.learn(10, 3.0 / 3.6)                 // too slow to learn from
+        assertEquals(1.2, d.scale, 0.02)
+    }
+
+    @Test fun speedLineReadsLikeTheRiderSaysIt() {
+        assertEquals("73 → 27 km/h in 4 s", RideMotion.speedLine(73, 27, 4.0))
+        assertEquals("78 → 23 km/h in 1.5 s", RideMotion.speedLine(78, 23, 1.5))
+        assertEquals("0 → 41 km/h in 3 s", RideMotion.speedLine(0, 41, 3.2))
+    }
+
+    @Test fun hardEventsKeepTheirSpeedsAndOldOnesStillRead() {
+        val e = RideMotion.events(listOf(
+            "E B 1000 36 40 31.5 76.2 73 35",
+            "E A 2000 42 30 31.6 76.3",
+        ))
+        assertEquals(2, e.size)
+        assertEquals("73 → 35 km/h in 4 s", e[0].speedText)
+        assertEquals(0.36, e[0].g, 0.001)
+        assertNull(e[1].speedText)
+        assertFalse(e[1].braking)
+    }
 }

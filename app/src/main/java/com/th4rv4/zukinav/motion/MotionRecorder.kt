@@ -36,6 +36,8 @@ import kotlin.math.abs
  *    gyro's turning matches the turn GPS saw;
  *  - leg swings, potholes and bumps: braking and acceleration only count
  *    when GPS saw the speed really change;
+ *  - hard stops that make GPS unsure of its own speed: GPS is still read, but
+ *    the dash's speed has to show the same change before it counts;
  *  - weak GPS (hills, trees, tunnels): no lean or g-force is worked out until
  *    it's good again, and the time without it is noted;
  *  - the phone pausing its sensors: gaps are noted.
@@ -83,6 +85,12 @@ object MotionRecorder {
         recordingId = null
     }
 
+    /** The dash sent its speed (every few seconds). Main thread. */
+    fun onDash(kmh: Int) {
+        if (!running) return
+        handler?.post { session.onDash(kmh) }
+    }
+
     /** The Save Raw Readings For Testing switch changed: starts or stops saving at once, mid-ride too. Main thread. */
     fun rawChanged() {
         val c = appContext ?: return
@@ -96,7 +104,14 @@ object MotionRecorder {
     private const val VOTES_AGAINST = 6
 
     /** The kinds of row in a raw-readings file that are counted (see [RawRows]). */
-    private const val RAW_KINDS = "GANRPCYFK"
+    private const val RAW_KINDS = "GANRPCYFKD"
+
+    /** Speed accuracy (m/s) GPS has to report for a fix to teach "forward" and back up a phone push. */
+    private const val STRICT_SPEED_ACC = 2f
+    /** Lean takes fixes a little shakier than that, so hills and trees don't leave it with old speeds. */
+    private const val LEAN_SPEED_ACC = 2.5f
+    /** Hard braking and launches take fixes shakier still (GPS speed gets less sure exactly while braking hard), if the dash backs them up. */
+    private const val EVENT_SPEED_ACC = 4f
 
     /** All state lives on the motion thread. */
     private class Session : SensorEventListener {
@@ -147,7 +162,16 @@ object MotionRecorder {
         private val votes = ArrayDeque<Boolean>()   // recent GPS checks of forward: true = disagreed
         private var relearns = 0
         private var lockedAfterS = -1L
-        private var lastEventMs = 0L
+        private val runs = SpeedRuns()
+        private val dash = DashTrack()
+        private var lastFixStrict = false
+
+        /** A hard run seen through shaky GPS, waiting for the dash to say whether it was real. */
+        private class WaitingRun(val run: SpeedRuns.Run, val lat: Double, val lng: Double)
+        private val waiting = ArrayList<WaitingRun>()
+        private var lastEventStartMs = 0L
+        private var lastEventEndMs = 0L
+        private var lastEventKind: HardEvents.Kind? = null
         private val upAvg = DoubleArray(3)
         private var upSet = false
         private var movedSinceNs = 0L
@@ -238,6 +262,10 @@ object MotionRecorder {
             info += "android" to "${Build.VERSION.RELEASE}_sdk${Build.VERSION.SDK_INT}"
             info += "app" to (try { c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "?" } catch (_: Exception) { "?" })
             info += "requestedRate" to "SENSOR_DELAY_GAME"
+            // What the P rows' "good" means (strict), and the looser limits lean and hard events use.
+            info += "speedAccStrict" to STRICT_SPEED_ACC.toString()
+            info += "speedAccLean" to LEAN_SPEED_ACC.toString()
+            info += "speedAccEvents" to EVENT_SPEED_ACC.toString()
             for ((tag, type) in listOf(
                 "gyro" to Sensor.TYPE_GYROSCOPE, "rotation" to Sensor.TYPE_GAME_ROTATION_VECTOR,
                 "linear" to Sensor.TYPE_LINEAR_ACCELERATION, "accel" to Sensor.TYPE_ACCELEROMETER,
@@ -306,6 +334,7 @@ object MotionRecorder {
             hasR = false; lastGyroNs = 0; gyroN = 0; gaps = 0; maxGapMs = 0
             yawLp = 0.0; gyroTurn = 0.0; stillSinceNs = 0; stillN = 0; stillSum = 0.0; stillSq = 0.0
             lastFix = null; lastFixMs = 0; speedMs = 0.0; speedAtMs = 0; speeds.clear(); gpsPoorMs = 0
+            runs.reset(); dash.clear(); waiting.clear(); lastFixStrict = false; lastEventStartMs = 0; lastEventEndMs = 0; lastEventKind = null
             learner.reset(); fwd = null; pushSum.fill(0.0); pushN = 0; longLp = 0.0; lastAccelNs = 0
             events.reset(); pending.clear(); votes.clear(); relearns = 0; lockedAfterS = -1
             upSet = false; movedSinceNs = 0; interval.clear(); peak.reset()
@@ -458,11 +487,19 @@ object MotionRecorder {
         fun onLocationChanged(loc: Location) {
             if (!active) return
             val nowMs = SystemClock.elapsedRealtime()
-            val good = loc.hasSpeed() && loc.hasAccuracy() && loc.accuracy <= 20f &&
-                (!loc.hasSpeedAccuracy() || loc.speedAccuracyMetersPerSecond <= 2f)
+            val sane = loc.hasSpeed() && loc.hasAccuracy() && loc.accuracy <= 20f
+            val speedAcc = if (loc.hasSpeedAccuracy()) loc.speedAccuracyMetersPerSecond else 0f
+            val strict = sane && speedAcc <= STRICT_SPEED_ACC
+            val good = sane && speedAcc <= LEAN_SPEED_ACC
             val prev = lastFix
+            val prevStrict = lastFixStrict
             val dt = if (lastFixMs == 0L) 0.0 else (nowMs - lastFixMs) / 1000.0
-            if (raw != null) rawFix(loc, good)
+            if (raw != null) rawFix(loc, strict)
+            if (sane && speedAcc <= EVENT_SPEED_ACC) {
+                runs.add(nowMs, loc.speed.toDouble(), strict)?.let { onRun(it, loc, nowMs) }
+            }
+            checkWaiting(nowMs)
+            lastFixStrict = strict
             if (!good) {
                 if (dt in 0.0..5.0) gpsPoorMs += (dt * 1000).toLong()
                 interval.clear(); gyroTurn = 0.0; pushSum.fill(0.0); pushN = 0
@@ -470,14 +507,15 @@ object MotionRecorder {
                 return
             }
             val speed = loc.speed.toDouble()
-            speeds.addLast(nowMs to speed)
-            while (speeds.size > 30) speeds.removeFirst()
+            if (strict) {
+                speeds.addLast(nowMs to speed)
+                while (speeds.size > 30) speeds.removeFirst()
+            }
             val stepOk = prev != null && dt in 0.5..3.0
             if (stepOk) {
-                val aGps = (speed - prev!!.speed) / dt
-                learnForward(aGps, nowMs)
-                checkHeading(prev, loc, dt)
-                if (fwd == null) gpsOnlyEvent(aGps, dt, loc, nowMs)
+                // Forward is learned only from fixes sure of their speed at both ends.
+                if (strict && prevStrict) learnForward((speed - prev!!.speed) / dt, nowMs)
+                checkHeading(prev!!, loc, dt)
             } else {
                 commit(nowMs)
             }
@@ -488,6 +526,54 @@ object MotionRecorder {
             }
             pushSum.fill(0.0); pushN = 0; gyroTurn = 0.0
             lastFix = loc; lastFixMs = nowMs; speedMs = speed; speedAtMs = nowMs
+        }
+
+        /** The dash's own speed: kept for checking hard stops, taught to the speedometer scale, and saved with the raw readings. */
+        fun onDash(kmh: Int) {
+            if (!active) return
+            val nowMs = SystemClock.elapsedRealtime()
+            dash.add(nowMs, kmh)
+            val steady = speeds.size >= 2 && abs(speeds.last().second - speeds[speeds.size - 2].second) < 1.0
+            if (steady && lastFixStrict && gpsFresh(nowMs)) dash.learn(kmh, speedMs)
+            if (raw != null) rawLine('D', RawRows.dash(rawT(SystemClock.elapsedRealtimeNanos()), kmh))
+            checkWaiting(nowMs)
+        }
+
+        /** GPS saw the speed change hard for a few seconds. Sure fixes: believed. Shaky ones: only if the dash saw it too. */
+        private fun onRun(run: SpeedRuns.Run, loc: Location, nowMs: Long) {
+            if (!run.relaxed) { recordRun(run, loc.latitude, loc.longitude, ""); return }
+            when (dash.check(run, nowMs)) {
+                DashTrack.Verdict.AGREES -> recordRun(run, loc.latitude, loc.longitude, ", dash agrees")
+                DashTrack.Verdict.WAIT -> waiting += WaitingRun(run, loc.latitude, loc.longitude)
+                DashTrack.Verdict.DISAGREES -> AppLog.d("Motion", "${runName(run)} seen by weak GPS, the dash didn't show it: ignored")
+                DashTrack.Verdict.NO_DATA -> AppLog.d("Motion", "${runName(run)} seen by weak GPS, no dash reading to check it: ignored")
+            }
+        }
+
+        /** Hard runs that were waiting for the dash's next reading. */
+        private fun checkWaiting(nowMs: Long) {
+            if (waiting.isEmpty()) return
+            val it = waiting.iterator()
+            while (it.hasNext()) {
+                val w = it.next()
+                when (dash.check(w.run, nowMs)) {
+                    DashTrack.Verdict.WAIT -> {}
+                    DashTrack.Verdict.AGREES -> { it.remove(); recordRun(w.run, w.lat, w.lng, ", dash agrees") }
+                    DashTrack.Verdict.DISAGREES -> { it.remove(); AppLog.d("Motion", "${runName(w.run)} seen by weak GPS, the dash didn't show it: ignored") }
+                    DashTrack.Verdict.NO_DATA -> { it.remove(); AppLog.d("Motion", "${runName(w.run)} seen by weak GPS, no dash reading to check it: ignored") }
+                }
+            }
+        }
+
+        private fun kmhOf(ms: Double) = Math.round(ms * 3.6 * dash.scale).toInt()
+
+        private fun runName(run: SpeedRuns.Run) =
+            (if (run.kind == HardEvents.Kind.BRAKING) "Hard braking " else "Hard acceleration ") +
+                RideMotion.speedLine(kmhOf(run.fromMs), kmhOf(run.toMs), run.seconds)
+
+        private fun recordRun(run: SpeedRuns.Run, lat: Double, lng: Double, how: String) {
+            // A run seen through shaky fixes is reported at its average, not at a peak a bad fix could have made.
+            record(run.kind, if (run.relaxed) run.g else maxOf(run.g, run.peakG), run.seconds, lat, lng, run.fromMs, run.toMs, run.startMs, run.endMs, how)
         }
 
         /** A GPS fix into the raw file, only when it arrives: speed, bearing and how far to trust them. Never the place. */
@@ -586,7 +672,10 @@ object MotionRecorder {
                 if (before == null || after == null || after.first <= before.first) continue
                 val gpsG = (after.second - before.second) / ((after.first - before.first) / 1000.0) / MotionMath.G
                 if (HardEvents.confirmed(c, gpsG)) {
-                    record(c.kind, c.peakG, (c.endAt - c.startAt) / 1000.0, loc, gpsG)
+                    record(
+                        c.kind, c.peakG, (after.first - before.first) / 1000.0, loc.latitude, loc.longitude,
+                        before.second, after.second, c.startAt, c.endAt, ", from the phone and GPS",
+                    )
                 } else {
                     ignoredPushes++
                     AppLog.d("Motion", "Push of %.2f g not matched by GPS (%.2f g): bump or body movement, ignored".format(c.peakG, gpsG))
@@ -594,19 +683,19 @@ object MotionRecorder {
             }
         }
 
-        private fun gpsOnlyEvent(aGps: Double, dt: Double, loc: Location, nowMs: Long) {
-            val kind = HardEvents.fromGps(aGps / MotionMath.G) ?: return
-            if (nowMs - lastEventMs < 3_000) return
-            record(kind, abs(aGps) / MotionMath.G, dt, loc, aGps / MotionMath.G, gpsOnly = true)
-        }
-
-        private fun record(kind: HardEvents.Kind, peakG: Double, seconds: Double, loc: Location, gpsG: Double, gpsOnly: Boolean = false) {
-            lastEventMs = SystemClock.elapsedRealtime()
+        /** Records a hard braking or launch, unless one was already recorded for the same stretch of road. */
+        private fun record(
+            kind: HardEvents.Kind, peakG: Double, seconds: Double, lat: Double, lng: Double,
+            fromMs: Double, toMs: Double, startAt: Long, endAt: Long, how: String,
+        ) {
+            if (kind == lastEventKind && startAt - 2_000 <= lastEventEndMs && endAt + 2_000 >= lastEventStartMs) return
+            lastEventStartMs = startAt; lastEventEndMs = endAt; lastEventKind = kind
             val tag = if (kind == HardEvents.Kind.BRAKING) "B" else "A"
             if (kind == HardEvents.Kind.BRAKING) { brakes++; brakeMax = maxOf(brakeMax, peakG) } else { accels++; accelMax = maxOf(accelMax, peakG) }
-            out += "E $tag ${Clock.now()} ${(peakG * 100).toInt()} ${(seconds * 10).toInt()} ${loc.latitude} ${loc.longitude}"
+            val from = kmhOf(fromMs); val to = kmhOf(toMs)
+            out += "E $tag ${Clock.now()} ${(peakG * 100).toInt()} ${(seconds * 10).toInt()} $lat $lng $from $to"
             val what = if (kind == HardEvents.Kind.BRAKING) "Hard braking" else "Hard acceleration"
-            AppLog.d("Motion", "$what %.2f g over %.1f s (GPS %.2f g)%s".format(peakG, seconds, gpsG, if (gpsOnly) ", from GPS alone" else ""))
+            AppLog.d("Motion", "$what ${RideMotion.speedLine(from, to, seconds)} (%.2f g$how)".format(peakG))
         }
 
         private fun flush() {

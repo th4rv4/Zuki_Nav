@@ -20,6 +20,7 @@ import java.util.Locale
  *  - `C t turn smoothed drift lean`  turning around the vertical, as the app worked it out
  *  - `Y t gpsTurn gyroTurn offDeg`   the GPS-against-gyro heading check
  *  - `F t samples locked relearns`   how far learning "forward" has got
+ *  - `D t kmh`          the dash's own speed, every few seconds
  *  - `K t text`         a calibration event, in words
  *  - `Z key=value ...`  how many rows of each kind, at the end
  *
@@ -57,6 +58,8 @@ object RawRows {
         "Y $t ${f(gpsTurn, 4)} ${f(gyroTurn, 4)} ${f(offDeg, 1)}"
 
     fun forward(t: Long, samples: Int, locked: Boolean, relearns: Int) = "F $t $samples ${if (locked) 1 else 0} $relearns"
+
+    fun dash(t: Long, kmh: Int) = "D $t $kmh"
 
     fun note(t: Long, text: String) = "K $t ${text.replace('\n', ' ')}"
 

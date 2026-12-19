@@ -509,6 +509,7 @@ class DashService : Service(), ClusterLink.Listener {
     private fun onBikeData(data: BikeData) {
         // Link health runs on real time, not ride time (which Zuki Sim can skip ahead).
         lastReadingAt = SystemClock.elapsedRealtime()
+        com.th4rv4.zukinav.motion.MotionRecorder.onDash(data.speedKmh)
         TripLog.onReading(this, data)
         data.fuelBars?.let { bars -> FuelStore.onReading(this, data.odoKm, bars)?.let { askAboutRefill(it) } }
         if (data.odoKm > 0) MaintNotifier.show(this, MaintStore.onOdo(this, data.odoKm))

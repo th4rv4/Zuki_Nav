@@ -28,9 +28,23 @@ data class RideMotion(
     val maxLeanDeg: Double get() = maxOf(rightDeg, leftDeg)
 
     /** A hard braking (B) or acceleration (A) where it happened. */
-    data class Event(val braking: Boolean, val at: Long, val g: Double, val lat: Double, val lng: Double)
+    data class Event(
+        val braking: Boolean, val at: Long, val g: Double, val lat: Double, val lng: Double,
+        /** Speeds (km/h, on the dash's scale) before and after, and how long it took; null on rides saved before these were kept. */
+        val fromKmh: Int? = null, val toKmh: Int? = null, val seconds: Double? = null,
+    ) {
+        /** "73 → 27 km/h in 4 s", or null when the speeds weren't kept. */
+        val speedText: String? get() = if (fromKmh != null && toKmh != null && seconds != null) speedLine(fromKmh, toKmh, seconds) else null
+    }
 
     companion object {
+        /** "73 → 27 km/h in 4 s": whole seconds from ten up, half seconds below. */
+        fun speedLine(fromKmh: Int, toKmh: Int, seconds: Double): String {
+            val s = Math.round(seconds * 2) / 2.0
+            val secs = if (s % 1.0 == 0.0) s.toInt().toString() else String.format(java.util.Locale.US, "%.1f", s)
+            return "$fromKmh → $toKmh km/h in $secs s"
+        }
+
         /** The once-a-second lean readings: time and degrees, right positive. */
         fun leans(lines: List<String>): List<Pair<Long, Double>> = lines.mapNotNull { line ->
             if (!line.startsWith("L ")) return@mapNotNull null
@@ -51,6 +65,9 @@ data class RideMotion(
                 g = (p[3].toIntOrNull() ?: return@mapNotNull null) / 100.0,
                 lat = p[5].toDoubleOrNull() ?: return@mapNotNull null,
                 lng = p[6].toDoubleOrNull() ?: return@mapNotNull null,
+                fromKmh = p.getOrNull(7)?.toIntOrNull(),
+                toKmh = p.getOrNull(8)?.toIntOrNull(),
+                seconds = p.getOrNull(4)?.toIntOrNull()?.let { it / 10.0 },
             )
         }
 

@@ -275,9 +275,9 @@ class TripDetailScreen(host: MainActivity, private val id: Long) : Screen(host) 
                 weighted = true))
             grid.addView(ui.hstack(8,
                 cell("Hardest Braking", if (m.brakes > 0) String.format(java.util.Locale.US, "%.2f g", m.brakeG) else "None",
-                    if (m.brakes > 0) Palette.DANGER else Palette.MUTED),
+                    if (m.brakes > 0) Palette.DANGER else Palette.MUTED, hardest(true)),
                 cell("Hardest Launch", if (m.accels > 0) String.format(java.util.Locale.US, "%.2f g", m.accelG) else "None",
-                    if (m.accels > 0) Palette.OK else Palette.MUTED),
+                    if (m.accels > 0) Palette.OK else Palette.MUTED, hardest(false)),
                 weighted = true))
         }
         // Rebuild the picker when Motion comes or goes for this ride.
@@ -405,8 +405,17 @@ class TripDetailScreen(host: MainActivity, private val id: Long) : Screen(host) 
         null -> Palette.TEXT
     }
 
-    private fun cell(label: String, value: String, color: Int = Palette.TEXT): View =
-        ui.vstack(4, cap(label).apply { gravity = Gravity.CENTER }, number(19f).apply { text = value; setTextColor(color) }).apply {
+    /** Where the speed went in this ride's hardest braking or launch ("73 → 27 km/h in 4 s"), when it was kept. */
+    private fun hardest(braking: Boolean): String? =
+        com.th4rv4.zukinav.motion.RideMotion.events(motionLines)
+            .filter { it.braking == braking }.maxByOrNull { it.g }?.speedText
+
+    private fun cell(label: String, value: String, color: Int = Palette.TEXT, detail: String? = null): View =
+        ui.vstack(4, *listOfNotNull<View>(
+            cap(label).apply { gravity = Gravity.CENTER },
+            number(19f).apply { text = value; setTextColor(color) },
+            detail?.let { ui.caption(it).apply { gravity = Gravity.CENTER } },
+        ).toTypedArray()).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             background = ui.rounded(Palette.SURFACE, 16, Palette.BORDER)
             setPadding(ui.dp(8), ui.dp(12), ui.dp(8), ui.dp(12))

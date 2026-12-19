@@ -82,4 +82,8 @@ class MotionRawTest {
             assertEquals(0, d.list()!!.size)
         } finally { d.deleteRecursively() }
     }
+
+    @Test fun dashRow() {
+        assertEquals("D 5000000 63", RawRows.dash(5_000_000, 63))
+    }
 }

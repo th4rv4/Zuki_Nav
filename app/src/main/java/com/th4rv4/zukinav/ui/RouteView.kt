@@ -275,8 +275,21 @@ class RouteView(ctx: Context, private val thumbnail: Boolean = false, private va
             canvas.drawCircle(x, y, r, dot)
             label.color = Color.WHITE
             canvas.drawText(if (e.braking) "B" else "A", x, y + 4 * d, label)
+            e.speedText?.let { speedPill(canvas, x, y, it) }
         }
         label.typeface = android.graphics.Typeface.DEFAULT
+    }
+
+    /** "73 → 27 km/h in 4 s" beside a hard braking or launch pin, on whichever side has room. */
+    private fun speedPill(canvas: Canvas, x: Float, y: Float, text: String) {
+        label.textSize = 11 * d
+        val w = label.measureText(text) + 16 * d
+        val bx = if (x + 14 * d + w <= width) x + 14 * d else (x - 14 * d - w).coerceAtLeast(2 * d)
+        val box = RectF(bx, y - 11 * d, bx + w, y + 9 * d)
+        pill.color = Color.argb(220, 11, 11, 13)
+        canvas.drawRoundRect(box, 10 * d, 10 * d, pill)
+        label.color = Color.WHITE
+        canvas.drawText(text, box.centerX(), y + 3 * d, label)
     }
 
     private fun pin(canvas: Canvas, pts: FloatArray, i: Int, text: String, toLeft: Boolean) {
