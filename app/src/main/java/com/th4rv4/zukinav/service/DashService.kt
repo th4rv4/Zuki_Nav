@@ -312,6 +312,8 @@ class DashService : Service(), ClusterLink.Listener {
                     main.removeCallbacks(lostGiveUp)
                     if (TripLog.dashLost) AppLog.d("Dash", "Dash is back, the ride carries on")
                     lastReadingAt = SystemClock.elapsedRealtime()
+                    lastHeardAt = lastReadingAt
+                    unreadLogged = false
                     main.removeCallbacks(silentCheck)
                     main.postDelayed(silentCheck, SILENT_CHECK_MS)
                     retries = 0
@@ -436,6 +438,14 @@ class DashService : Service(), ClusterLink.Listener {
     /** When the last reading came from the dash; it sends one every 5 s. */
     private var lastReadingAt = 0L
 
+    /**
+     * When the dash last sent anything at all, understood or not. A dash whose
+     * readings this app can't read yet is still alive, and mustn't be
+     * dropped for being quiet.
+     */
+    @Volatile private var lastHeardAt = 0L
+    @Volatile private var unreadLogged = false
+
     /** Where the last drop happened, for the parked spot if the dash never comes back. */
     private var dropLat: Double? = null
     private var dropLng: Double? = null
@@ -447,7 +457,7 @@ class DashService : Service(), ClusterLink.Listener {
     private val silentCheck = object : Runnable {
         override fun run() {
             if (link.state != ClusterLink.State.READY) return
-            val quiet = SystemClock.elapsedRealtime() - lastReadingAt
+            val quiet = SystemClock.elapsedRealtime() - maxOf(lastReadingAt, lastHeardAt)
             if (quiet >= SILENT_MS) {
                 AppLog.d("Dash", "Dash silent for ${quiet / 1000} s, reconnecting")
                 link.disconnect()
@@ -502,7 +512,16 @@ class DashService : Service(), ClusterLink.Listener {
             SimHooks.onSimFrame?.invoke(value)
             return
         }
-        val data = BikeData.parse(value) ?: return
+        lastHeardAt = SystemClock.elapsedRealtime()
+        val data = BikeData.parse(value)
+        if (data == null) {
+            // Alive but not a reading this app reads (another model's layout, say): say so once, don't drop the link.
+            if (!unreadLogged) {
+                unreadLogged = true
+                AppLog.d("Dash", "The dash is talking, but this frame isn't a reading the app can read (see the line above)")
+            }
+            return
+        }
         main.post { onBikeData(data) }
     }
 
