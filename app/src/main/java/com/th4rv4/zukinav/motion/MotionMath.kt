@@ -86,6 +86,128 @@ class SustainedPeak(private val windowMs: Long = 500L) {
 }
 
 /**
+ * Takes gravity out of the phone's raw accelerometer, without mistaking a
+ * long hard braking for the phone tilting.
+ *
+ * Android's own "linear acceleration" sensor, and its rotation vector, keep
+ * gravity pointing along the total force they feel. A braking that lasts a
+ * few seconds therefore looks like the phone slowly tipping forward and is
+ * taken out as "gravity": on a 73 to 35 km/h stop the sensor showed about a
+ * seventh of the real change. Here gravity is carried along by the gyro
+ * instead (it turns exactly as the phone turns), and only pulled toward the
+ * accelerometer slowly, and only while the total force is close to 1 g.
+ * Braking, launching and cornering stay in the answer.
+ */
+class GravityHold {
+    private val g = DoubleArray(3)
+    private var ready = false
+    private var lastGyroNs = 0L
+    private var lastAccelNs = 0L
+
+    fun reset() {
+        ready = false; lastGyroNs = 0; lastAccelNs = 0; g.fill(0.0)
+    }
+
+    /** Turns the held gravity with the phone. [wx]..[wz] are rad/s in the phone's own axes. */
+    fun onGyro(tNs: Long, wx: Double, wy: Double, wz: Double) {
+        val dt = if (lastGyroNs == 0L) 0.0 else (tNs - lastGyroNs) / 1e9
+        lastGyroNs = tNs
+        // The phone's sensors paused: it may have turned unseen, so gravity is read afresh from the next steady reading.
+        if (ready && dt > MAX_GYRO_GAP_S) ready = false
+        if (!ready || dt <= 0.0) return
+        val w = MotionMath.norm(wx, wy, wz)
+        val th = w * dt
+        if (th < 1e-9) return
+        // Gravity is fixed in the world, so in the phone's axes it turns the opposite way.
+        val kx = -wx / w; val ky = -wy / w; val kz = -wz / w
+        val c = kotlin.math.cos(th); val s = kotlin.math.sin(th)
+        val dot = kx * g[0] + ky * g[1] + kz * g[2]
+        val cx = ky * g[2] - kz * g[1]
+        val cy = kz * g[0] - kx * g[2]
+        val cz = kx * g[1] - ky * g[0]
+        g[0] = g[0] * c + cx * s + kx * dot * (1 - c)
+        g[1] = g[1] * c + cy * s + ky * dot * (1 - c)
+        g[2] = g[2] * c + cz * s + kz * dot * (1 - c)
+    }
+
+    /**
+     * One accelerometer reading (m/s², phone axes). Writes the acceleration
+     * without gravity into [out] and returns true, or returns false until
+     * there has been a steady reading to take gravity from.
+     */
+    fun onAccel(tNs: Long, ax: Double, ay: Double, az: Double, out: DoubleArray): Boolean {
+        val dt = if (lastAccelNs == 0L) 0.02 else ((tNs - lastAccelNs) / 1e9).coerceIn(0.001, 0.2)
+        lastAccelNs = tNs
+        val n = MotionMath.norm(ax, ay, az)
+        if (!ready) {
+            if (abs(n - MotionMath.G) > START_BAND) return false
+            g[0] = ax; g[1] = ay; g[2] = az
+            ready = true
+        } else if (abs(n - MotionMath.G) < STEADY_BAND) {
+            val a = MotionMath.alpha(dt, TAU_S)
+            g[0] += a * (ax - g[0]); g[1] += a * (ay - g[1]); g[2] += a * (az - g[2])
+        }
+        out[0] = ax - g[0]; out[1] = ay - g[1]; out[2] = az - g[2]
+        return true
+    }
+
+    companion object {
+        /** Gravity is pulled toward the accelerometer only while the total force is this close to 1 g (m/s²). */
+        const val STEADY_BAND = 0.5
+        /** The first reading has to be this close to 1 g to be taken as gravity. */
+        const val START_BAND = 0.8
+        /** How slowly it is pulled: longer than any braking, short enough to cancel gyro drift. */
+        const val TAU_S = 8.0
+        /** Gyro readings further apart than this (s) mean the sensors paused. */
+        const val MAX_GYRO_GAP_S = 0.5
+    }
+}
+
+/**
+ * Carries the speed on from the last good GPS fix with the phone's own
+ * forward push, for the few seconds GPS is too unsure to use. Without it
+ * lean has to go blank as soon as a fix is late; the longest GPS gaps seen
+ * on real rides were under ten seconds, most under five.
+ *
+ * The speed GPS reports is about half a second old by the time it arrives,
+ * so the push since [LAG_MS] before the fix is counted too.
+ */
+class SpeedBridge {
+    private val recent = ArrayDeque<Triple<Long, Double, Double>>()   // at, accel m/s², dt s
+    private var anchorAt = 0L
+    private var base = 0.0
+    private var sum = 0.0
+    private var has = false
+
+    fun clear() { recent.clear(); has = false; sum = 0.0 }
+
+    /** One reading of the push along forward ([accel] m/s², speeding up positive) lasting [dtS]. */
+    fun add(atMs: Long, accel: Double, dtS: Double) {
+        recent.addLast(Triple(atMs, accel, dtS))
+        while (recent.isNotEmpty() && atMs - recent.first().first > LAG_MS + 100) recent.removeFirst()
+        if (has) sum += accel * dtS
+    }
+
+    /** A good GPS fix: [speedMs] now, at [atMs]. */
+    fun anchor(atMs: Long, speedMs: Double) {
+        base = speedMs
+        sum = recent.filter { atMs - it.first <= LAG_MS }.sumOf { it.second * it.third }
+        anchorAt = atMs; has = true
+    }
+
+    /** The speed in m/s now, or null once GPS has been out longer than [MAX_MS] (or never anchored). */
+    fun speed(nowMs: Long): Double? {
+        if (!has || nowMs - anchorAt > MAX_MS) return null
+        return (base + sum).coerceAtLeast(0.0)
+    }
+
+    companion object {
+        const val LAG_MS = 500L
+        const val MAX_MS = 6_000L
+    }
+}
+
+/**
  * Learns which way the bike's front is, as seen by the phone, wherever it
  * sits. When GPS says the bike sped up or slowed down, the phone felt a push
  * along that line: adding those pushes up (signed by GPS) points forward.

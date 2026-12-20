@@ -236,7 +236,11 @@ class MotionScreen(host: MainActivity) : Screen(host) {
             else -> "Learned in ${m.forwardAfterS} s, again ${m.relearns}×"
         })
         line("Gyro Drift", if (m.stops == 0) "Not checked at a stop yet" else "Checked at ${m.stops} stop" + if (m.stops == 1) "" else "s")
-        line("Weak GPS", if (m.gpsPoorS == 0L) "None" else "${TripFormat.shortDuration(m.gpsPoorS)}, nothing measured then")
+        line("Weak GPS", when {
+            m.gpsPoorS == 0L -> "None"
+            m.bridgedS == 0L -> "${TripFormat.shortDuration(m.gpsPoorS)}, nothing measured then"
+            else -> "${TripFormat.shortDuration(m.gpsPoorS)}, ${TripFormat.shortDuration(m.bridgedS)} of it measured by the phone alone"
+        })
     }
 
     /** "Today's hardest", "Yesterday's hardest of 3", "Hardest on 11 Dec", or "None yet". */

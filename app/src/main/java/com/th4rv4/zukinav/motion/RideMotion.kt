@@ -24,6 +24,8 @@ data class RideMotion(
     val stops: Int,
     val forwardAfterS: Long?,
     val relearns: Int,
+    /** Seconds of the weak-GPS time in which the phone carried the speed on and lean was still measured; 0 on rides saved before this. */
+    val bridgedS: Long = 0,
 ) {
     val maxLeanDeg: Double get() = maxOf(rightDeg, leftDeg)
 
@@ -104,6 +106,7 @@ data class RideMotion(
                 stops = stretches.sumOf { l(it, "stops").toInt() },
                 forwardAfterS = stretches.map { l(it, "forwardAfterS") }.firstOrNull { it >= 0 },
                 relearns = stretches.sumOf { l(it, "relearns").toInt() },
+                bridgedS = stretches.sumOf { l(it, "bridgedS") },
             )
         }
     }
