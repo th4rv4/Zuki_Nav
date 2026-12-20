@@ -1,10 +1,13 @@
 package com.th4rv4.zukinav.ui
 
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.Switch
+import android.widget.TextView
 import com.th4rv4.zukinav.R
 import com.th4rv4.zukinav.motion.MotionRecorder
 import com.th4rv4.zukinav.motion.MotionStore
@@ -22,17 +25,15 @@ import java.util.Locale
  */
 class MotionScreen(host: MainActivity) : Screen(host) {
 
-    private val lean = LeanArcView(ui.ctx)
-    private val leanWhich = ui.text("", 12f, Palette.MUTED).apply { gravity = Gravity.CENTER }
-    private val brakeDial = GDialView(ui.ctx).apply { hard = 0.4f }
-    private val accelDial = GDialView(ui.ctx).apply { hard = 0.3f }
-    private val brakeCount = ui.text("", 12f, Palette.TEXT_SOFT, Ui.Weight.MEDIUM).apply { gravity = Gravity.CENTER }
-    private val accelCount = ui.text("", 12f, Palette.TEXT_SOFT, Ui.Weight.MEDIUM).apply { gravity = Gravity.CENTER }
-    private val gFooter = ui.text("", 11f, Palette.MUTED).apply { gravity = Gravity.CENTER }
+    private val leanArc = MiniLeanArcView(ui.ctx)
+    private val leanCard = StatCard(R.drawable.ic_lean, Palette.ACCENT_MID, "Lean", accessory = leanArc, gradient = true)
+    private val cornerCard = StatCard(R.drawable.ic_corner, Palette.WARN, "Cornering")
+    private val brakeCard = StatCard(R.drawable.ic_brake, Palette.DANGER, "Braking")
+    private val accelCard = StatCard(R.drawable.ic_launch, Palette.OK, "Acceleration")
     private val bars = TripHeatBarsView(ui.ctx).apply { suffix = "°" }
     private var barTrips: List<Trip> = emptyList()
     private val health = ui.vstack(8)
-    private val heroCard: LinearLayout
+    /** Lean and Cornering on top, Braking and Acceleration under them. */
     private val gCard: LinearLayout
     private val barsCard: LinearLayout
     private val healthCard: LinearLayout
@@ -63,13 +64,20 @@ class MotionScreen(host: MainActivity) : Screen(host) {
     private var brakeTrip: Trip? = null
     /** A bar the rider tapped: the page shows that ride until it's tapped again or the tab is left. */
     private var picked: Trip? = null
-    private val heroCaption = ui.caption("Max Lean, Last Ride").apply { gravity = Gravity.CENTER }
     private val healthWhich = ui.text("Last ride", 11f, Palette.MUTED)
-    private val pickNote = ui.text("Tap a bar to see that ride here", 11f, Palette.MUTED)
+    private val pickNote = ui.text("", 11f, Palette.MUTED)
     private val openRide = ui.text("Open Ride ›", 12f, Palette.ACCENT_SOFT, Ui.Weight.MEDIUM).apply {
         visibility = View.GONE
         setPadding(ui.dp(8), ui.dp(4), 0, ui.dp(4))
         setOnClickListener { picked?.let { host.showTrip(it.id) } }
+    }
+    /** Shown only while a bar is picked: which ride it is, and a way into it. */
+    private val pickRow = LinearLayout(ui.ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        visibility = View.GONE
+        addView(pickNote, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(openRide)
     }
     private var accelTrip: Trip? = null
 
@@ -78,42 +86,16 @@ class MotionScreen(host: MainActivity) : Screen(host) {
     override val view: View
 
     init {
-        heroCard = ui.card(lean, heroCaption, leanWhich, gapDp = 4, padDp = 14)
-        heroCard.setOnClickListener { lastTrip?.let { host.showTrip(it.id) } }
-
-        fun dial(view: GDialView, name: String, count: View, trip: () -> Trip?): LinearLayout {
-            return ui.vstack(2, view, ui.text(name, 14f, Palette.TEXT, Ui.Weight.MEDIUM).apply { gravity = Gravity.CENTER }, count)
-                .apply {
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    setOnClickListener { trip()?.let { host.showTrip(it.id) } }
-                }
-        }
-        gCard = ui.card(
-            LinearLayout(ui.ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(ui.text("G-Force", 15f, Palette.TEXT, Ui.Weight.MEDIUM), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            },
-            ui.hstack(0, dial(brakeDial, "Braking", brakeCount) { brakeTrip }, dial(accelDial, "Acceleration", accelCount) { accelTrip }, weighted = true),
-            gFooter,
-            gapDp = 10,
-        )
-        gCard.setOnClickListener { lastTrip?.let { host.showTrip(it.id) } }
+        leanCard.card.setOnClickListener { lastTrip?.let { host.showTrip(it.id) } }
+        cornerCard.card.setOnClickListener { lastTrip?.let { host.showTrip(it.id) } }
+        brakeCard.card.setOnClickListener { brakeTrip?.let { host.showTrip(it.id) } }
+        accelCard.card.setOnClickListener { accelTrip?.let { host.showTrip(it.id) } }
+        gCard = ui.vstack(12, pair(leanCard.card, cornerCard.card), pair(brakeCard.card, accelCard.card))
 
         barsCard = ui.card(
-            LinearLayout(ui.ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(ui.text("Recent Rides", 15f, Palette.TEXT, Ui.Weight.MEDIUM), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                addView(ui.text("Max lean", 11f, Palette.MUTED))
-            },
+            ui.text("Recent Rides", 15f, Palette.TEXT, Ui.Weight.MEDIUM),
             bars,
-            LinearLayout(ui.ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(pickNote, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                addView(openRide)
-            },
+            pickRow,
             gapDp = 10,
         )
         bars.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(80))
@@ -137,19 +119,18 @@ class MotionScreen(host: MainActivity) : Screen(host) {
             host.bikeHeader(MainActivity.BIKE_MOTION),
             offNote,
             emptyNote,
-            heroCard,
             gCard,
             barsCard,
-            healthCard,
             ui.sectionHeader(R.drawable.ic_sec_gauge, "Motion Settings"),
             ui.listCard(motionRow, rawRow),
+            healthCard,
             ui.infoNote("How Lean Is Worked Out") {
                 host.showInfo(
                     "Lean & G-Force",
                     "Lean comes from how fast the bike turns and how fast it goes, the same physics that sets how far a bike has to lean in a corner. " +
                         "Turning is measured around the real-world vertical, so the phone can sit any way in a pocket, a bag or on a mount.\n\n" +
                         "Nothing is worked out below 15 km/h or while GPS is weak. Head checks and body movement are left out when they don't match the turn GPS saw, " +
-                        "and braking or acceleration only counts when GPS saw the speed really change.\n\n" +
+                        "and braking or acceleration only counts when GPS saw the speed really change. Braking counts from 0.40 g and acceleration from 0.30 g.\n\n" +
                         "It's the lean the physics needs, not a measurement of the bike itself: tyre width and hanging off can make the real angle differ by a few degrees. " +
                         "It's the same from ride to ride, so your own rides compare fairly.\n\n" +
                         "Lateral g is worked out from the lean (the tangent of the angle), so it's the same estimate shown another way, not a second measurement.",
@@ -177,7 +158,7 @@ class MotionScreen(host: MainActivity) : Screen(host) {
         lastTrip = last?.first
         offNote.visibility = if (on) View.GONE else View.VISIBLE
         emptyNote.visibility = if (on && last == null) View.VISIBLE else View.GONE
-        listOf(heroCard, gCard, healthCard).forEach { it.visibility = if (last == null) View.GONE else View.VISIBLE }
+        listOf(gCard, healthCard).forEach { it.visibility = if (last == null) View.GONE else View.VISIBLE }
         barsCard.visibility = if (rides.size >= 2) View.VISIBLE else View.GONE
         if (last == null) return
         barTrips = rides.take(8).map { it.first }.reversed()
@@ -191,30 +172,27 @@ class MotionScreen(host: MainActivity) : Screen(host) {
         val shown = chosen ?: last
         val (trip, m) = shown
         lastTrip = trip
-        pickNote.text = chosen?.let { "Showing ${TripFormat.title(it.first)} · ${TripFormat.day(it.first.start)}" } ?: "Tap a bar to see that ride here"
-        heroCaption.text = if (chosen != null) "Max Lean, That Ride" else "Max Lean, Last Ride"
+        pickNote.text = chosen?.let { "Showing ${TripFormat.title(it.first)} · ${TripFormat.day(it.first.start)}" } ?: ""
+        pickRow.visibility = if (chosen != null) View.VISIBLE else View.GONE
         healthWhich.text = if (chosen != null) "That ride" else "Last ride"
-        val name = TripFormat.title(trip)
-        lean.set(m.leftDeg, m.rightDeg)
-        leanWhich.text = "$name · ${TripFormat.day(trip.start)}"
+        // Lean and cornering are the shown ride's own; braking and acceleration are below.
+        val rideWhen = (if (chosen != null) "That ride" else "Last ride") + " · " + TripFormat.day(trip.start)
+        val leaned = m.maxLeanDeg.takeIf { it > 0 }
+        leanArc.set(m.leftDeg.takeIf { leaned != null }, m.rightDeg.takeIf { leaned != null })
+        leanCard.set(leaned?.let { "${it.toInt()}°" } ?: "--", leaned?.let { "${m.leftDeg.toInt()}° L · ${m.rightDeg.toInt()}° R" }, rideWhen)
+        cornerCard.set(leaned?.let { String.format(Locale.US, "%.2f g", m.cornerG) } ?: "--", leaned?.let { "From ${it.toInt()}° of lean" }, rideWhen)
         if (chosen != null) {
             // That ride's own hardest, or nothing if it had none.
             brakeTrip = trip.takeIf { m.brakes > 0 }; accelTrip = trip.takeIf { m.accels > 0 }
-            brakeDial.set(m.brakeG.takeIf { m.brakes > 0 }, "Hardest braking")
-            accelDial.set(m.accelG.takeIf { m.accels > 0 }, "Hardest acceleration")
-            brakeCount.text = if (m.brakes > 0) hardWhen(trip, m.brakes) else "None on this ride"
-            accelCount.text = if (m.accels > 0) hardWhen(trip, m.accels) else "None on this ride"
-            gFooter.text = "That ride's lateral g from lean ${String.format(Locale.US, "%.2f", m.cornerG)}"
+            brakeCard.setG(m.brakeG.takeIf { m.brakes > 0 }, speedOf(brakeTrip, true), if (m.brakes > 0) hardWhen(trip, m.brakes) else "None on this ride")
+            accelCard.setG(m.accelG.takeIf { m.accels > 0 }, speedOf(accelTrip, false), if (m.accels > 0) hardWhen(trip, m.accels) else "None on this ride")
         } else {
-            // Each dial shows the latest ride that had a hard one, so a calm ride doesn't blank them.
+            // Each card shows the latest ride that had a hard one, so a calm ride doesn't blank them.
             val brake = rides.firstOrNull { it.second.brakes > 0 }
             val accel = rides.firstOrNull { it.second.accels > 0 }
             brakeTrip = brake?.first; accelTrip = accel?.first
-            brakeDial.set(brake?.second?.brakeG, "Hardest braking")
-            accelDial.set(accel?.second?.accelG, "Hardest acceleration")
-            brakeCount.text = hardWhen(brake?.first, brake?.second?.brakes ?: 0)
-            accelCount.text = hardWhen(accel?.first, accel?.second?.accels ?: 0)
-            gFooter.text = "Last ride's lateral g from lean ${String.format(Locale.US, "%.2f", m.cornerG)} · Tap a dial to see its ride"
+            brakeCard.setG(brake?.second?.brakeG, speedOf(brake?.first, true), hardWhen(brake?.first, brake?.second?.brakes ?: 0))
+            accelCard.setG(accel?.second?.accelG, speedOf(accel?.first, false), hardWhen(accel?.first, accel?.second?.accels ?: 0))
         }
 
         health.removeAllViews()
@@ -241,6 +219,64 @@ class MotionScreen(host: MainActivity) : Screen(host) {
             m.bridgedS == 0L -> "${TripFormat.shortDuration(m.gpsPoorS)}, nothing measured then"
             else -> "${TripFormat.shortDuration(m.gpsPoorS)}, ${TripFormat.shortDuration(m.bridgedS)} of it measured by the phone alone"
         })
+    }
+
+    /** Where the speed went in a ride's hardest braking or launch ("73 → 27 km/h in 4 s"), when it was kept. */
+    private fun speedOf(trip: Trip?, braking: Boolean): String? {
+        if (trip == null) return null
+        return RideMotion.events(MotionStore.read(host, trip.id))
+            .filter { it.braking == braking }.maxByOrNull { it.g }?.speedText
+    }
+
+    /** Two cards side by side, the same height. */
+    private fun pair(a: View, b: View) = LinearLayout(ui.ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+        addView(a, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = ui.dp(12) })
+    }
+
+    /**
+     * One of the four Motion cards: a name with its icon, a big figure (with [accessory]
+     * beside it if given), a line under it, and which ride it is from.
+     */
+    private inner class StatCard(iconRes: Int, tint: Int, name: String, accessory: View? = null, private val gradient: Boolean = false) {
+        private val value = TextView(ui.ctx).apply {
+            typeface = DashFonts.numbers
+            textSize = 30f
+            setTextColor(Palette.TEXT)
+        }
+        private val sub = ui.text("", 12f, Palette.TEXT_SOFT)
+        private val foot = ui.text("", 11f, Palette.MUTED)
+        val card: LinearLayout = ui.card(
+            LinearLayout(ui.ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(ui.icon(iconRes, 18, tint), LinearLayout.LayoutParams(ui.dp(18), ui.dp(18)).apply { marginEnd = ui.dp(8) })
+                addView(ui.caption(name))
+            },
+            if (accessory == null) value else LinearLayout(ui.ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.BOTTOM
+                addView(value, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(accessory, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = ui.dp(4) })
+            },
+            sub, foot,
+            gapDp = 4, padDp = 16,
+        )
+
+        fun set(valueText: String, subText: String?, footText: String) {
+            value.text = valueText
+            if (gradient) {
+                value.paint.shader = LinearGradient(0f, 0f, maxOf(1f, value.paint.measureText(valueText)), 0f, Palette.ACCENT_MID, Palette.ACCENT_END, Shader.TileMode.CLAMP)
+            }
+            sub.text = subText ?: ""
+            sub.visibility = if (subText == null) View.GONE else View.VISIBLE
+            foot.text = footText
+        }
+
+        /** A hard braking or acceleration: its g, how the speed changed, and which ride. */
+        fun setG(g: Double?, speedText: String?, footText: String) =
+            set(if (g == null) "--" else String.format(Locale.US, "%.2f g", g), speedText, footText)
     }
 
     /** "Today's hardest", "Yesterday's hardest of 3", "Hardest on 11 Dec", or "None yet". */
