@@ -23,6 +23,7 @@ import com.th4rv4.zukinav.R
 import com.th4rv4.zukinav.nav.MapsIconTemplates
 import com.th4rv4.zukinav.nav.MapsNavListener
 import com.th4rv4.zukinav.service.DashService
+import com.th4rv4.zukinav.service.Wake
 import com.th4rv4.zukinav.update.Updater
 import com.th4rv4.zukinav.util.AppLog
 import com.th4rv4.zukinav.util.Places
@@ -212,6 +213,19 @@ class MainActivity : Activity() {
         resumed = true
         current?.onShow()
         checkBluetooth()
+        wakeIfAsleep()
+    }
+
+    /**
+     * Opening the app while the dash link is asleep (Wake On Ignition waiting
+     * for Android) starts it, in case Android missed the key going on.
+     */
+    private fun wakeIfAsleep() {
+        if (DashService.instance != null || DashService.stoppedByRider) return
+        if (!prefs.autoConnect || prefs.clusterAddress == null || !hasBlePermissions()) return
+        if (!Wake.isSetUp(this)) return
+        AppLog.d("Wake", "App opened while asleep, looking for the bike")
+        DashService.start(this)
     }
 
     override fun onPause() {

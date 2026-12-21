@@ -84,6 +84,8 @@ class DashService : Service(), ClusterLink.Listener {
     private var retries = 0
     /** When the bike was last lost (or the search began); 0 while connected. */
     private var lostAt = 0L
+    /** The dash answered at least once since this run of the link started. */
+    private var everReady = false
     /** In battery-saving mode, alternate a quick direct try with a quiet wait. */
     private var directTurn = true
     private var slowLogged = false
@@ -251,6 +253,16 @@ class DashService : Service(), ClusterLink.Listener {
         if (slow && prefs.autoConnect && Wake.isSetUp(this) && !RouteWatch.isOpen(this)) {
             AppLog.d("Dash", "No bike for ${FAST_WINDOW_MS / 60_000} min, sleeping until Android sees it again")
             link.disconnect()
+            // Woken by Android but the bike never answered: a few in a row means
+            // Android keeps seeing a bike that isn't there, so don't reset its watch
+            // (that would wake the app again straight away).
+            if (Wake.wokeByAndroid && !everReady) Wake.emptyWakes++ else Wake.emptyWakes = 0
+            Wake.wokeByAndroid = false
+            if (Wake.emptyWakes >= EMPTY_WAKES_MAX) {
+                AppLog.d("Wake", "Woken ${Wake.emptyWakes} times in a row with no bike, leaving Android's watch as it is")
+            } else {
+                Wake.rearm(this)
+            }
             stopSelf()
             return
         }
@@ -318,6 +330,7 @@ class DashService : Service(), ClusterLink.Listener {
                     main.postDelayed(silentCheck, SILENT_CHECK_MS)
                     retries = 0
                     lostAt = 0
+                    everReady = true
                     slowLogged = false
                     deepLogged = false
                     directTurn = true
@@ -1048,6 +1061,8 @@ class DashService : Service(), ClusterLink.Listener {
         private const val SILENT_CHECK_MS = 5_000L
         /** Fast reconnect attempts for this long after losing the bike. */
         private const val FAST_WINDOW_MS = 5 * 60_000L
+        /** Empty wakes in a row before the app stops resetting Android's watch on sleep. */
+        private const val EMPTY_WAKES_MAX = 3
         /** Then a quiet background wait of this long between quick direct tries. */
         private const val SLOW_WAIT_MS = 2 * 60_000L
         /** After this long parked, no more quick direct tries. */
@@ -1104,11 +1119,16 @@ class DashService : Service(), ClusterLink.Listener {
             Build.VERSION.SDK_INT < 31 ||
                 ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
+        /** The rider pressed Stop; opening the app then leaves the link off. */
+        @Volatile var stoppedByRider = false
+
         fun start(ctx: Context) {
+            stoppedByRider = false
             ctx.startForegroundService(Intent(ctx, DashService::class.java))
         }
 
         fun stop(ctx: Context) {
+            stoppedByRider = true
             ctx.startService(Intent(ctx, DashService::class.java).setAction(ACTION_STOP))
         }
 

@@ -128,6 +128,28 @@ object Wake {
         startWatching(ctx)
     }
 
+    /**
+     * Going to sleep: stop and start Android's watch so it treats the next
+     * sighting of the bike as new. Android only wakes the app when the bike
+     * goes from away to here; after a short key-off it can still count the
+     * bike as here, and then the next key-on wakes nothing.
+     */
+    @Suppress("DEPRECATION")
+    fun rearm(ctx: Context) {
+        if (!isSetUp(ctx) || Build.VERSION.SDK_INT < 31) return
+        val addr = Prefs(ctx).clusterAddress ?: return
+        try { cdm(ctx)?.stopObservingDevicePresence(addr.uppercase()) } catch (e: Exception) {
+            AppLog.d("Wake", "Could not reset the watch: $e")
+        }
+        AppLog.d("Wake", "Watching for the bike afresh, so the next key-on wakes the app")
+        startWatching(ctx)
+    }
+
+    /** The dash link was started by Android seeing the bike (not by the rider or a restart). */
+    @Volatile var wokeByAndroid = false
+    /** Times in a row Android woke the app and the bike then never answered. */
+    @Volatile var emptyWakes = 0
+
     /** Turns Wake On Ignition off: Android forgets the bike as a companion. */
     @Suppress("DEPRECATION")
     fun turnOff(ctx: Context) {
@@ -157,10 +179,27 @@ class BikePresenceService : CompanionDeviceService() {
 
     override fun onDeviceAppeared(associationInfo: AssociationInfo) = bikeAppeared()
 
+    @Deprecated("Android 12 calls this one")
+    override fun onDeviceDisappeared(address: String) = bikeGone()
+
+    override fun onDeviceDisappeared(associationInfo: AssociationInfo) = bikeGone()
+
+    private fun bikeGone() {
+        AppLog.d("Wake", "Android lost sight of the bike")
+    }
+
     private fun bikeAppeared() {
         val prefs = Prefs(this)
-        if (!prefs.autoConnect || DashService.instance != null) return
+        if (!prefs.autoConnect) {
+            AppLog.d("Wake", "Bike seen, but Auto Connect is off")
+            return
+        }
+        if (DashService.instance != null) {
+            AppLog.d("Wake", "Bike seen, the dash link is already running")
+            return
+        }
         AppLog.d("Wake", "Bike seen, waking the dash link")
+        Wake.wokeByAndroid = true
         try {
             DashService.start(this)
         } catch (e: Exception) {
