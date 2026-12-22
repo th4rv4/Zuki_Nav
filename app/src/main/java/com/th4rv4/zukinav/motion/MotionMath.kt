@@ -169,7 +169,7 @@ class GravityHold {
  * lean has to go blank as soon as a fix is late; the longest GPS gaps seen
  * on real rides were under ten seconds, most under five.
  *
- * The speed GPS reports is about half a second old by the time it arrives,
+ * The speed GPS reports is about a third of a second old by the time it arrives,
  * so the push since [LAG_MS] before the fix is counted too.
  */
 class SpeedBridge {
@@ -202,113 +202,8 @@ class SpeedBridge {
     }
 
     companion object {
-        const val LAG_MS = 500L
+        const val LAG_MS = PushFrame.LAG_MS
         const val MAX_MS = 6_000L
-    }
-}
-
-/**
- * Learns which way the bike's front is, as seen by the phone, wherever it
- * sits. When GPS says the bike sped up or slowed down, the phone felt a push
- * along that line: adding those pushes up (signed by GPS) points forward.
- */
-class ForwardLearner {
-    private val sum = DoubleArray(3)
-    var samples = 0; private set
-
-    /** [push]: the phone's average acceleration (gravity removed) over a GPS step; [gpsAccel]: m/s² GPS saw. */
-    fun add(push: DoubleArray, gpsAccel: Double) {
-        if (abs(gpsAccel) < MIN_GPS_ACCEL) return
-        for (i in 0..2) sum[i] += push[i] * gpsAccel
-        samples++
-    }
-
-    val locked: Boolean get() = samples >= LOCK_SAMPLES
-
-    /** Unit vector to the bike's front in the phone's own axes, once locked. */
-    fun forward(): DoubleArray? {
-        if (!locked) return null
-        val n = MotionMath.norm(sum[0], sum[1], sum[2])
-        if (n == 0.0) return null
-        return doubleArrayOf(sum[0] / n, sum[1] / n, sum[2] / n)
-    }
-
-    fun reset() {
-        sum.fill(0.0)
-        samples = 0
-    }
-
-    companion object {
-        /** GPS speed changing at least this much (m/s²) is a clear push. */
-        const val MIN_GPS_ACCEL = 0.8
-        const val LOCK_SAMPLES = 6
-    }
-}
-
-/**
- * Hard braking and hard acceleration. The phone's push has to stay past the
- * mark for a while, and GPS has to agree the speed really changed: a leg
- * swing, a pothole or a body shift moves the phone but not the bike's speed.
- */
-class HardEvents {
-    enum class Kind { BRAKING, ACCELERATION }
-
-    data class Event(val kind: Kind, val at: Long, val peakG: Double, val seconds: Double)
-
-    /** A push past the mark that hasn't been checked against GPS yet. */
-    data class Candidate(val kind: Kind, val startAt: Long, val endAt: Long, val peakG: Double)
-
-    private var kind: Kind? = null
-    private var startAt = 0L
-    private var peak = 0.0
-    private var lastAt = 0L
-
-    /** Feeds the phone's forward push in g (braking negative); returns a finished candidate, if any. */
-    fun add(at: Long, longG: Double): Candidate? {
-        lastAt = at
-        val now = when {
-            longG <= -BRAKE_G -> Kind.BRAKING
-            longG >= ACCEL_G -> Kind.ACCELERATION
-            else -> null
-        }
-        val k = kind
-        if (k == null) {
-            if (now != null) { kind = now; startAt = at; peak = abs(longG) }
-            return null
-        }
-        val stillIn = if (k == Kind.BRAKING) longG <= -BRAKE_G * RELEASE else longG >= ACCEL_G * RELEASE
-        if (stillIn) {
-            peak = maxOf(peak, abs(longG))
-            return null
-        }
-        kind = null
-        if (at - startAt < MIN_MS) return null
-        return Candidate(k, startAt, at, peak)
-    }
-
-    fun reset() { kind = null }
-
-    companion object {
-        const val BRAKE_G = 0.40
-        const val ACCEL_G = 0.30
-        /** Once started, an event lasts until the push drops below this share of the mark. */
-        const val RELEASE = 0.6
-        const val MIN_MS = 500L
-        /** GPS has to show at least this share of the phone's peak, averaged over the event. */
-        const val GPS_AGREE = 0.45
-
-        /** GPS check: [gpsG] is the speed change GPS saw over the event, in g (braking negative). */
-        fun confirmed(c: Candidate, gpsG: Double): Boolean = when (c.kind) {
-            Kind.BRAKING -> gpsG <= -c.peakG * GPS_AGREE
-            Kind.ACCELERATION -> gpsG >= c.peakG * GPS_AGREE
-        }
-
-        /** Without a learned forward yet: GPS alone, over one step. */
-        fun fromGps(gpsG: Double): Kind? = when {
-            gpsG <= -BRAKE_G -> Kind.BRAKING
-            gpsG >= ACCEL_G -> Kind.ACCELERATION
-            else -> null
-        }
     }
 }
 
@@ -430,6 +325,17 @@ class DashTrack {
     }
 
     fun clear() { samples.clear() }
+
+    val any: Boolean get() = samples.isNotEmpty()
+
+    /** The speeds (m/s, GPS's scale) the dash showed before and after a push from [start] to [end], or null. */
+    fun around(braking: Boolean, start: Long, end: Long): Pair<Double, Double>? {
+        val before = samples.filter { it.first in start - 5_500..start + 500 }.map { it.second }
+        val after = samples.filter { it.first in end - 500..end + 5_500 }.map { it.second }
+        if (before.isEmpty() || after.isEmpty()) return null
+        // The nearest readings: anything further off is another story.
+        return before.last() / 3.6 / scale to after.first() / 3.6 / scale
+    }
 
     enum class Verdict { AGREES, DISAGREES, WAIT, NO_DATA }
 

@@ -29,15 +29,18 @@ import kotlin.math.abs
  *    real-world vertical, so how the phone sits doesn't matter;
  *  - gyro drift: measured at every stop (engine shake evens out), and
  *    corrected on the move by comparing the gyro's turning with GPS heading;
- *  - which way is forward: learned from GPS speeding up and slowing down,
- *    learned again when the phone moves (standing on the pegs, a leg down,
- *    shifting in the pocket) or stops agreeing with GPS;
+ *  - which way is forward: worked out from GPS speeding up, slowing down and
+ *    turning, in the sensors' own level frame, so a phone that shifts in the
+ *    pocket changes nothing (see [PushFrame]);
  *  - head checks and body movement: a second of lean only counts if the
- *    gyro's turning matches the turn GPS saw;
- *  - leg swings, potholes and bumps: braking and acceleration only count
- *    when GPS saw the speed really change;
- *  - hard stops that make GPS unsure of its own speed: GPS is still read, but
- *    the dash's speed has to show the same change before it counts;
+ *    gyro's turning matches the turn GPS saw, and the sideways push the phone
+ *    felt has its say in how deep it was;
+ *  - leg swings, potholes and bumps: braking and acceleration only count when
+ *    the bike's speed really changed;
+ *  - GPS speed jumping as it catches up after a corner or trees: the phone has
+ *    to have felt the push, whatever GPS says;
+ *  - hard stops that make GPS unsure of its own speed: the dash's speed can
+ *    vouch for them instead;
  *  - weak GPS (hills, trees, tunnels): for up to six seconds the phone carries
  *    the speed on from its own forward push (accelerometer, with gravity held
  *    by the gyro so a long hard braking isn't mistaken for a tilt), and the
@@ -102,14 +105,10 @@ object MotionRecorder {
 
     private val session = Session()
 
-    /** Forward is learned again only when most of the last [VOTES] clear GPS checks disagree with it. */
-    private const val VOTES = 8
-    private const val VOTES_AGAINST = 6
-
     /** The kinds of row in a raw-readings file that are counted (see [RawRows]). */
     private const val RAW_KINDS = "GANRPCYFKD"
 
-    /** Speed accuracy (m/s) GPS has to report for a fix to teach "forward" and back up a phone push. */
+    /** Speed accuracy (m/s) GPS has to report for a fix to settle a hard push by itself. */
     private const val STRICT_SPEED_ACC = 2f
     /** Lean takes fixes a little shakier than that, so hills and trees don't leave it with old speeds. */
     private const val LEAN_SPEED_ACC = 2.5f
@@ -156,16 +155,11 @@ object MotionRecorder {
         private var gpsPoorMs = 0L
 
         // Forward and pushes
-        private val learner = ForwardLearner()
-        private var fwd: DoubleArray? = null
-        private val pushSum = DoubleArray(3)
-        private var pushN = 0
-        private var longLp = 0.0
+        private val frame = PushFrame()
         private var lastAccelNs = 0L
         private val events = HardEvents()
         private val pending = ArrayList<HardEvents.Candidate>()
-        private val votes = ArrayDeque<Boolean>()   // recent GPS checks of forward: true = disagreed
-        private var relearns = 0
+        private var scannedTo = 0L          // pushes up to here have been looked through
         private var lockedAfterS = -1L
         private val runs = SpeedRuns()
         private val dash = DashTrack()
@@ -185,9 +179,6 @@ object MotionRecorder {
         private var lastEventStartMs = 0L
         private var lastEventEndMs = 0L
         private var lastEventKind: HardEvents.Kind? = null
-        private val upAvg = DoubleArray(3)
-        private var upSet = false
-        private var movedSinceNs = 0L
 
         // Results
         private val interval = ArrayList<Pair<Long, Double>>()   // lean samples since the last fix
@@ -326,13 +317,13 @@ object MotionRecorder {
             val hz = if (mins > 0) gyroN / (mins * 60.0) else 0.0
             // Sideways pull from the deepest lean that was held, not from a one-off spike.
             val cornerG = kotlin.math.tan(Math.toRadians(maxOf(peak.right, peak.left)))
-            val summary = "minutes=$mins hz=%.0f gaps=$gaps maxGapMs=$maxGapMs gpsPoorS=${gpsPoorMs / 1000} bridgedS=${bridgedMs / 1000} bodySkippedS=%.0f bias=%.4f stops=$biasStops forwardAfterS=$lockedAfterS relearns=$relearns right=%.0f left=%.0f cornerG=%.2f brakeG=%.2f brakes=$brakes accelG=%.2f accels=$accels ignored=$ignoredPushes"
+            val summary = "minutes=$mins hz=%.0f gaps=$gaps maxGapMs=$maxGapMs gpsPoorS=${gpsPoorMs / 1000} bridgedS=${bridgedMs / 1000} bodySkippedS=%.0f bias=%.4f stops=$biasStops forwardAfterS=$lockedAfterS relearns=0 right=%.0f left=%.0f cornerG=%.2f brakeG=%.2f brakes=$brakes accelG=%.2f accels=$accels ignored=$ignoredPushes"
                 .format(hz, bodySkippedS, bias, peak.right, peak.left, cornerG, brakeMax, accelMax)
             out += "S $summary"
             flush()
             AppLog.d(
                 "Motion",
-                "Stopped ($why) after $mins min: sensors %.0f Hz, $gaps gaps (longest $maxGapMs ms), weak GPS ${gpsPoorMs / 1000} s (lean carried on by the phone for ${bridgedMs / 1000} s of it), body moves skipped %.0f s, gyro drift %.4f rad/s from $biasStops stops, forward learned after ${if (lockedAfterS < 0) "-" else "$lockedAfterS s"}, $relearns re-learns"
+                "Stopped ($why) after $mins min: sensors %.0f Hz, $gaps gaps (longest $maxGapMs ms), weak GPS ${gpsPoorMs / 1000} s (lean carried on by the phone for ${bridgedMs / 1000} s of it), body moves skipped %.0f s, gyro drift %.4f rad/s from $biasStops stops, forward learned after ${if (lockedAfterS < 0) "-" else "$lockedAfterS s"}"
                     .format(hz, bodySkippedS, bias),
             )
             AppLog.d(
@@ -347,10 +338,10 @@ object MotionRecorder {
             yawLp = 0.0; gyroTurn = 0.0; stillSinceNs = 0; stillN = 0; stillSum = 0.0; stillSq = 0.0
             lastFix = null; lastFixMs = 0; speedMs = 0.0; speedAtMs = 0; speeds.clear(); gpsPoorMs = 0
             runs.reset(); dash.clear(); waiting.clear(); lastFixStrict = false; lastEventStartMs = 0; lastEventEndMs = 0; lastEventKind = null
-            learner.reset(); fwd = null; pushSum.fill(0.0); pushN = 0; longLp = 0.0; lastAccelNs = 0
+            frame.reset(); lastAccelNs = 0; scannedTo = 0
             gravity.reset(); bridge.clear(); bridgedMs = 0; lastAnyMs = 0
-            events.reset(); pending.clear(); votes.clear(); relearns = 0; lockedAfterS = -1
-            upSet = false; movedSinceNs = 0; interval.clear(); peak.reset()
+            events.reset(); pending.clear(); lockedAfterS = -1
+            interval.clear(); peak.reset()
             brakeMax = 0.0; accelMax = 0.0; brakes = 0; accels = 0; ignoredPushes = 0; bodySkippedS = 0.0
         }
 
@@ -363,7 +354,6 @@ object MotionRecorder {
                 Sensor.TYPE_GAME_ROTATION_VECTOR -> {
                     SensorManager.getRotationMatrixFromVector(r, e.values)
                     hasR = true
-                    watchPhoneMoving(e.timestamp)
                 }
                 Sensor.TYPE_GYROSCOPE -> onGyro(e)
                 Sensor.TYPE_ACCELEROMETER ->
@@ -393,6 +383,7 @@ object MotionRecorder {
                 val ms = (dt * 1000).toLong()
                 if (ms > maxGapMs) maxGapMs = ms
                 AppLog.d("Motion", "Sensors paused for $ms ms")
+                frame.forget(); events.reset()
             }
             lastGyroNs = t
             gyroN++
@@ -405,6 +396,7 @@ object MotionRecorder {
             val corrected = wz - bias
             yawLp += MotionMath.alpha(dt, 0.25) * (corrected - yawLp)
             gyroTurn += corrected * dt
+            frame.turned(corrected * dt)
             val nowMs = SystemClock.elapsedRealtime()
             // GPS speed while it is fresh; after that the phone carries it on for a few seconds.
             val fresh = gpsFresh(nowMs)
@@ -467,47 +459,17 @@ object MotionRecorder {
 
         /** One reading of the phone's push (gravity taken out, phone axes, m/s²). */
         private fun onPush(a: DoubleArray, tNs: Long) {
-            for (i in 0..2) pushSum[i] += a[i]
-            pushN++
-            val f = fwd ?: return
+            if (!hasR) return
             val dt = if (lastAccelNs == 0L) 0.02 else ((tNs - lastAccelNs) / 1e9).coerceIn(0.001, 0.5)
             lastAccelNs = tNs
-            val along = a[0] * f[0] + a[1] * f[1] + a[2] * f[2]
             val nowMs = SystemClock.elapsedRealtime()
-            bridge.add(nowMs, along, dt)
-            val longG = along / MotionMath.G
-            longLp += MotionMath.alpha(dt, 0.25) * (longG - longLp)
-            events.add(nowMs, longLp)?.let { pending += it }
-        }
-
-        /**
-         * The phone turned a lot relative to the world's "up" and stayed that
-         * way while riding fairly straight: it moved in the pocket or bag, or
-         * the rider stood up. Forward has to be learned again.
-         */
-        private fun watchPhoneMoving(t: Long) {
-            val up = doubleArrayOf(r[6].toDouble(), r[7].toDouble(), r[8].toDouble())
-            if (!upSet) { up.copyInto(upAvg); upSet = true; return }
-            val straight = abs(MotionMath.leanDeg(speedMs, yawLp)) < 10
-            val off = MotionMath.degBetween(up, upAvg)
-            if (off > 50 && straight) {
-                if (movedSinceNs == 0L) movedSinceNs = t
-                if (t - movedSinceNs > 2_000_000_000L) {
-                    relearn("phone moved (pocket, bag or standing up)")
-                    up.copyInto(upAvg); movedSinceNs = 0
-                }
-            } else {
-                movedSinceNs = 0
-                for (i in 0..2) upAvg[i] += 0.002 * (up[i] - upAvg[i])
-            }
-        }
-
-        private fun relearn(why: String) {
-            if (learner.samples == 0 && fwd == null) return
-            learner.reset(); fwd = null; events.reset(); pending.clear(); votes.clear(); longLp = 0.0; bridge.clear()
-            relearns++
-            AppLog.d("Motion", "Learning forward again: $why")
-            rawNote("forward lost: $why")
+            // The level part, in the sensors' own frame: the first two rows of the rotation matrix.
+            frame.push(
+                nowMs,
+                r[0] * a[0] + r[1] * a[1] + r[2] * a[2],
+                r[3] * a[0] + r[4] * a[1] + r[5] * a[2],
+            )
+            frame.alongNow()?.let { bridge.add(nowMs, it, dt) }
         }
 
         fun onLocationChanged(loc: Location) {
@@ -518,7 +480,6 @@ object MotionRecorder {
             val strict = sane && speedAcc <= STRICT_SPEED_ACC
             val good = sane && speedAcc <= LEAN_SPEED_ACC
             val prev = lastFix
-            val prevStrict = lastFixStrict
             // Seconds since the last fix that was good enough to use (a weak one doesn't reset it).
             val dt = if (lastFixMs == 0L) 0.0 else (nowMs - lastFixMs) / 1000.0
             val sinceAny = if (lastAnyMs == 0L) 0.0 else (nowMs - lastAnyMs) / 1000.0
@@ -528,13 +489,23 @@ object MotionRecorder {
                 runs.add(nowMs, loc.speed.toDouble(), strict)?.let { onRun(it, loc, nowMs) }
             }
             checkWaiting(nowMs)
+            if (sane && speedAcc <= EVENT_SPEED_ACC) {
+                frame.fix(nowMs, loc.speed.toDouble(), speedAcc.toDouble(), if (loc.hasBearing()) loc.bearing.toDouble() else null)
+                if (frame.ready && lockedAfterS < 0) {
+                    lockedAfterS = (nowMs - startMs) / 1000
+                    AppLog.d("Motion", "Forward learned after $lockedAfterS s")
+                    rawNote("forward learned after $lockedAfterS s")
+                }
+            }
+            findPushes()
+            settle(nowMs, loc)
             lastFixStrict = strict
             if (!good) {
                 if (sinceAny in 0.0..5.0) gpsPoorMs += (sinceAny * 1000).toLong()
                 // The phone carries the speed on for a few seconds, so what was measured so far is kept
                 // and checked against GPS at the next good fix. Past that, start again.
                 if (lastFix != null && dt > BRIDGE_S) {
-                    interval.clear(); gyroTurn = 0.0; pushSum.fill(0.0); pushN = 0
+                    interval.clear(); gyroTurn = 0.0
                     lastFix = null
                 }
                 return
@@ -544,23 +515,19 @@ object MotionRecorder {
                 speeds.addLast(nowMs to speed)
                 while (speeds.size > 30) speeds.removeFirst()
             }
-            val stepOk = prev != null && dt in 0.5..3.0
             if (prev != null && dt in 0.5..BRIDGE_S) {
-                // Forward is learned only from fixes sure of their speed at both ends, one step apart.
-                if (stepOk && strict && prevStrict) learnForward((speed - prev.speed) / dt, nowMs)
                 checkHeading(prev, loc, dt)
             } else {
                 if (prev != null && dt > BRIDGE_S) interval.clear()
                 commit(nowMs)
             }
-            settle(nowMs, loc)
             if (raw != null) {
-                rawLine('F', RawRows.forward(rawT(SystemClock.elapsedRealtimeNanos()), learner.samples, fwd != null, relearns))
+                rawLine('F', RawRows.forward(rawT(SystemClock.elapsedRealtimeNanos()), frame.learned, frame.ready, 0))
                 raw?.flush()
             }
-            pushSum.fill(0.0); pushN = 0; gyroTurn = 0.0
+            gyroTurn = 0.0
             lastFix = loc; lastFixMs = nowMs; speedMs = speed; speedAtMs = nowMs
-            if (fwd != null) bridge.anchor(nowMs, speed) else bridge.clear()
+            if (frame.ready) bridge.anchor(nowMs, speed) else bridge.clear()
         }
 
         /** The dash's own speed: kept for checking hard stops, taught to the speedometer scale, and saved with the raw readings. */
@@ -574,8 +541,22 @@ object MotionRecorder {
             checkWaiting(nowMs)
         }
 
-        /** GPS saw the speed change hard for a few seconds. Sure fixes: believed. Shaky ones: only if the dash saw it too. */
+        /**
+         * GPS saw the speed change hard for a few seconds. Once the push along the road is known
+         * it decides by itself; until then GPS counts only if the phone was pushed hard enough too.
+         */
         private fun onRun(run: SpeedRuns.Run, loc: Location, nowMs: Long) {
+            if (hasR && lastAccelNs != 0L) {   // a phone without a motion sensor has only GPS and the dash to go on
+                if (frame.ready) return
+                val mark = if (run.kind == HardEvents.Kind.BRAKING) HardEvents.BRAKE_G else HardEvents.ACCEL_G
+                val felt = frame.heldPush(run.startMs - 1_000, run.endMs)
+                if (felt < mark) {
+                    AppLog.d("Motion", "${runName(run)} seen by GPS, but the phone only felt %.2f g: ignored".format(felt))
+                    return
+                }
+                record(run.kind, minOf(felt, maxOf(run.g, run.peakG)), run.seconds, loc.latitude, loc.longitude, run.fromMs, run.toMs, run.startMs, run.endMs, ", before forward was known")
+                return
+            }
             if (!run.relaxed) { recordRun(run, loc.latitude, loc.longitude, ""); return }
             when (dash.check(run, nowMs)) {
                 DashTrack.Verdict.AGREES -> recordRun(run, loc.latitude, loc.longitude, ", dash agrees")
@@ -624,45 +605,6 @@ object MotionRecorder {
             ))
         }
 
-        private fun learnForward(aGps: Double, nowMs: Long) {
-            if (pushN == 0 || !hasR) return
-            // Level it: forward is along the road, so the up-and-down of bumps and
-            // engine shake is taken out before it can tilt the answer.
-            val push = level(DoubleArray(3) { pushSum[it] / pushN })
-            val f = fwd
-            if (f != null && abs(aGps) >= ForwardLearner.MIN_GPS_ACCEL) {
-                // Does the phone still agree with GPS about speeding up or slowing down?
-                // Only clear pushes vote, and it takes most of the recent ones to say no.
-                val along = push[0] * f[0] + push[1] * f[1] + push[2] * f[2]
-                if (abs(along) >= 0.3) {
-                    votes.addLast(along * aGps < 0)
-                    while (votes.size > VOTES) votes.removeFirst()
-                    if (votes.size >= VOTES && votes.count { it } >= VOTES_AGAINST) {
-                        relearn("no longer matching GPS (${votes.count { it }} of $VOTES checks)")
-                        return
-                    }
-                }
-            }
-            learner.add(push, aGps)
-            if (learner.locked) {
-                // Keeps learning while riding, so the answer firms up instead of starting over.
-                val first = fwd == null
-                fwd = learner.forward()
-                if (first) {
-                    if (lockedAfterS < 0) lockedAfterS = (nowMs - startMs) / 1000
-                    AppLog.d("Motion", "Forward learned after ${(nowMs - startMs) / 1000} s")
-                    rawNote("forward learned after ${(nowMs - startMs) / 1000} s")
-                }
-            }
-        }
-
-        /** [v] with its part along the world's vertical removed (phone axes). */
-        private fun level(v: DoubleArray): DoubleArray {
-            val ux = r[6].toDouble(); val uy = r[7].toDouble(); val uz = r[8].toDouble()
-            val d = v[0] * ux + v[1] * uy + v[2] * uz
-            return doubleArrayOf(v[0] - d * ux, v[1] - d * uy, v[2] - d * uz)
-        }
-
         /** A second of lean counts only if the gyro turned as much as GPS saw. */
         private fun checkHeading(prev: Location, loc: Location, dt: Double) {
             val nowMs = SystemClock.elapsedRealtime()
@@ -690,7 +632,8 @@ object MotionRecorder {
         private fun commit(nowMs: Long) {
             if (interval.isEmpty()) return
             var strongest = 0.0
-            for ((at, lean) in interval) {
+            for ((at, turning) in interval) {
+                val lean = frame.checkedLean(at, turning)
                 peak.add(at, lean)
                 if (abs(lean) > abs(strongest)) strongest = lean
             }
@@ -699,25 +642,41 @@ object MotionRecorder {
             if (out.size >= 30) flush()
         }
 
-        /** Checks finished pushes against GPS. */
+        /** Looks through the pushes GPS now has headings for. */
+        private fun findPushes() {
+            val to = frame.knownUntil
+            if (!frame.ready || to <= scannedTo) return
+            for ((at, g) in frame.alongBetween(scannedTo, to)) events.add(at, g)?.let { pending += it }
+            scannedTo = to
+        }
+
+        /** Checks finished pushes: did the bike's speed really change? GPS answers, or the dash when GPS can't. */
         private fun settle(nowMs: Long, loc: Location) {
             val it = pending.iterator()
             while (it.hasNext()) {
                 val c = it.next()
-                if (c.endAt > nowMs) continue
+                // GPS shows the end of a sharp change about a second late.
+                if (frame.knownUntil < c.endAt + 1_300 && nowMs < c.endAt + 8_000) continue
+                val braking = c.kind == HardEvents.Kind.BRAKING
+                val gps = frame.speedsAround(braking, c.startAt, c.endAt)
+                val by = if (gps != null && HardEvents.speedAgrees(c, gps.fromMs, gps.toMs)) "the phone and GPS" else null
+                val sure = gps != null && gps.speedAcc <= STRICT_SPEED_ACC
+                if (by == null && !sure && nowMs < c.endAt + 8_000 && dash.any) continue   // the dash may still say
                 it.remove()
-                val before = speeds.lastOrNull { s -> s.first <= c.startAt } ?: speeds.firstOrNull()
-                val after = speeds.firstOrNull { s -> s.first >= c.endAt } ?: speeds.lastOrNull()
-                if (before == null || after == null || after.first <= before.first) continue
-                val gpsG = (after.second - before.second) / ((after.first - before.first) / 1000.0) / MotionMath.G
-                if (HardEvents.confirmed(c, gpsG)) {
+                val seen = if (by != null || sure) null else dash.around(braking, c.startAt, c.endAt)
+                val dashSays = seen != null && HardEvents.speedAgrees(c, seen.first, seen.second)
+                val from = if (dashSays) seen!!.first else gps?.fromMs
+                val to = if (dashSays) seen!!.second else gps?.toMs
+                if ((by != null || dashSays) && from != null && to != null) {
                     record(
-                        c.kind, c.peakG, (after.first - before.first) / 1000.0, loc.latitude, loc.longitude,
-                        before.second, after.second, c.startAt, c.endAt, ", from the phone and GPS",
+                        c.kind, c.peakG, (c.endAt - c.startAt) / 1000.0, loc.latitude, loc.longitude,
+                        from, to, c.startAt, c.endAt, ", from ${by ?: "the phone and the dash"}",
                     )
                 } else {
                     ignoredPushes++
-                    AppLog.d("Motion", "Push of %.2f g not matched by GPS (%.2f g): bump or body movement, ignored".format(c.peakG, gpsG))
+                    val what = if (braking) "Braking" else "Forward"
+                    val saw = if (gps == null) "GPS was out" else "GPS went ${kmhOf(gps.fromMs)} → ${kmhOf(gps.toMs)} km/h"
+                    AppLog.d("Motion", "$what push of %.2f g ignored: the phone felt %.0f km/h of change, $saw".format(c.peakG, c.changeMs * 3.6))
                 }
             }
         }

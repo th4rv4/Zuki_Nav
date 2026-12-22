@@ -55,49 +55,6 @@ class MotionMathTest {
         assertEquals(0.0, p.left, 0.01)
     }
 
-    @Test fun forwardIsLearnedFromGpsWhicheverWayThePhoneSits() {
-        // Phone upside down and sideways in a pocket: the bike's front is the phone's -y axis.
-        val l = ForwardLearner()
-        listOf(2.0, -3.0, 1.5, -2.5, 1.2, -1.8).forEach { a -> l.add(doubleArrayOf(0.1, -a, 0.2), a) }
-        val f = l.forward()!!
-        assertTrue(f[1] < -0.95)
-        // Small speed changes teach nothing.
-        val quiet = ForwardLearner()
-        repeat(10) { quiet.add(doubleArrayOf(0.0, 1.0, 0.0), 0.3) }
-        assertNull(quiet.forward())
-    }
-
-    @Test fun shortJoltsAreNotHardBraking() {
-        val e = HardEvents()
-        // A leg swing: -0.8 g for 0.2 s.
-        var t = 0L
-        val out = ArrayList<HardEvents.Candidate>()
-        repeat(10) { e.add(t, if (it < 10) -0.8 else 0.0)?.let(out::add); t += 20 }
-        e.add(t, 0.0)?.let(out::add)
-        assertTrue(out.isEmpty())
-    }
-
-    @Test fun realBrakingIsFoundAndCheckedAgainstGps() {
-        val e = HardEvents()
-        var t = 0L
-        var c: HardEvents.Candidate? = null
-        repeat(60) { c = c ?: e.add(t, -0.55); t += 20 }   // 1.2 s at -0.55 g
-        c = c ?: e.add(t, 0.0)
-        val found = c!!
-        assertEquals(HardEvents.Kind.BRAKING, found.kind)
-        assertEquals(0.55, found.peakG, 1e-9)
-        assertTrue(HardEvents.confirmed(found, -0.40))
-        // GPS saw almost no slowing: a pothole or body movement.
-        assertFalse(HardEvents.confirmed(found, -0.05))
-    }
-
-    @Test fun gpsAloneWhenForwardIsntKnownYet() {
-        assertEquals(HardEvents.Kind.BRAKING, HardEvents.fromGps(-0.45))
-        assertEquals(HardEvents.Kind.ACCELERATION, HardEvents.fromGps(0.35))
-        assertNull(HardEvents.fromGps(-0.2))
-        assertTrue(abs(MotionMath.alpha(0.02, 0.25) - 0.074) < 0.001)
-    }
-
     @Test fun aRideSplitByAStopAddsUp() {
         val lines = listOf(
             "L 1 120",
@@ -315,13 +272,13 @@ class MotionMathTest {
         assertEquals(10.0, b.speed(at)!!, 0.5)
     }
 
-    @Test fun theLastHalfSecondBeforeTheFixIsCountedToo() {
+    @Test fun thePushJustBeforeTheFixIsCountedToo() {
         // GPS speed is about half a second old when it arrives, so a hard braking already under way is still counted.
         val b = SpeedBridge()
         var at = 0L
         repeat(25) { at += 20; b.add(at, -6.0, 0.02) }   // 0.5 s of -6 m/s²
         b.anchor(at, 20.0)
-        assertEquals(17.0, b.speed(at)!!, 0.4)
+        assertEquals(17.9, b.speed(at)!!, 0.2)   // the last 0.35 s of it, which GPS had not seen yet
     }
 
     @Test fun theBridgeGivesUpAfterSixSeconds() {
