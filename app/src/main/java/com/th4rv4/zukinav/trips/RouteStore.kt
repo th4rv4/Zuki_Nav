@@ -117,7 +117,16 @@ object RouteRecorder {
             AppLog.d("Route", "Recording the route of ride $id")
         }
         speedKmh?.let { plan.onReading(it) }
-        if (plan.update(Clock.now(), keyOn, routeOpen)) listen(ctx, plan.mode)
+        val changed = plan.update(Clock.now(), keyOn, routeOpen)
+        // Location was off when it was last tried: carry on as soon as it's back, not at the next stop.
+        if (changed || (plan.mode != listening && gpsOn(ctx))) listen(ctx, plan.mode)
+    }
+
+    private fun gpsOn(ctx: Context): Boolean = try {
+        Places.hasForeground(ctx) &&
+            ctx.getSystemService(LocationManager::class.java)?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true
+    } catch (_: Exception) {
+        false
     }
 
     /** Stops recording and saves what is left. Main thread. */
