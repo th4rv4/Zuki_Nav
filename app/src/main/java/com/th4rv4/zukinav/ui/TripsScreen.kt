@@ -57,7 +57,7 @@ class TripsScreen(host: MainActivity) : Screen(host) {
 
     private val placesRow = ui.switchRow(
         "Start And End Places",
-        "Names where each ride starts and ends. Needs location, allowed all the time.",
+        "Names where each ride starts, stops and ends. Needs location, allowed all the time.",
         prefs.tripPlaces && Places.hasPermission(host),
     ) { on -> setTripPlaces(on) }
     private val placesSwitch = placesRow.getChildAt(placesRow.childCount - 1) as Switch

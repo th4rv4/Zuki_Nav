@@ -110,6 +110,7 @@ object TripLog {
             val s = recorder.active!!.stops.last()
             AppLog.d("Trips", "Stop of ${s.seconds / 60} min added to the ride")
         }
+        if (prefs.tripPlaces) askHaltPlace(ctx, now)
         // Also picks the route back up after the app was restarted mid-ride.
         val id = recorder.active?.start
         if (id != null) d.engineTempC?.let { RideTemps.onReading(ctx, id, it, now) }
@@ -120,6 +121,16 @@ object TripLog {
         else if (MotionRecorder.recordingId != null) MotionRecorder.stop()
         persist(ctx)
         if (wasOff || recorder.justStarted) changed()
+    }
+
+    private var haltAskedAt = 0L
+
+    /** A long halt with no route recorded: asks the phone where it is, at most once a minute until it knows. */
+    private fun askHaltPlace(ctx: Context, now: Long) {
+        val since = recorder.haltWithoutPlace(now) ?: return
+        if (now - haltAskedAt in 0 until 60_000L) return
+        haltAskedAt = now
+        Places.locate(ctx) { lat, lng -> main.post { recorder.setHaltPlace(since, lat, lng); persist(ctx) } }
     }
 
     /**

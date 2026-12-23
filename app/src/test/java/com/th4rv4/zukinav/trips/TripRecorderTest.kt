@@ -115,4 +115,27 @@ class TripRecorderTest {
         assertNull(trip.endLat)
         assertNull(trip.endLng)
     }
+
+    @Test fun aLongHaltGetsItsPlaceWithoutARoute() {
+        val t = TripRecorder()
+        t.onReading(r(0, 100, 1.0), 0)
+        // Not moved yet: not a stop, so nothing to ask.
+        assertNull(t.haltWithoutPlace(200_000))
+        t.onReading(r(40, 100, 1.0), 205_000)
+        assertNull(t.haltWithoutPlace(205_000))
+        var now = 210_000L
+        t.onReading(r(0, 100, 1.5), now)
+        // A signal: not worth asking.
+        assertNull(t.haltWithoutPlace(now + 60_000))
+        assertEquals(210_000L, t.haltWithoutPlace(now + 120_000))
+        t.setHaltPlace(210_000, 32.1, 76.3)
+        assertNull(t.haltWithoutPlace(now + 125_000))
+        repeat(72) { now += 5_000; t.onReading(r(0, 100, 1.5), now) }
+        t.onReading(r(40, 100, 1.5), now + 5_000)
+        // An answer that comes too late is not put on the next halt.
+        t.onReading(r(0, 100, 1.6), now + 10_000)
+        t.setHaltPlace(210_000, 1.0, 1.0)
+        assertNull(t.active!!.restLat)
+        assertEquals(32.1, t.finish()!!.stopList.single().lat!!, 0.0001)
+    }
 }
