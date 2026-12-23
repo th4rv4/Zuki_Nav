@@ -550,6 +550,7 @@ class DashService : Service(), ClusterLink.Listener {
         lastReadingAt = SystemClock.elapsedRealtime()
         com.th4rv4.zukinav.motion.MotionRecorder.onDash(data.speedKmh)
         TripLog.onReading(this, data)
+        com.th4rv4.zukinav.trips.Parking.onSpeed(this, data.speedKmh)
         data.fuelBars?.let { bars -> FuelStore.onReading(this, data.odoKm, bars)?.let { askAboutRefill(it) } }
         if (data.odoKm > 0) MaintNotifier.show(this, MaintStore.onOdo(this, data.odoKm))
         data.engineTempC?.let { c ->

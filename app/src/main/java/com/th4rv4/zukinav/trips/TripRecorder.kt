@@ -268,6 +268,9 @@ class TripRecorder {
             engineMax = d.engineTempC?.let { maxOf(it, a.engineMax ?: it) } ?: a.engineMax,
             engineSum = a.engineSum + (d.engineTempC ?: 0),
             engineCount = a.engineCount + if (d.engineTempC != null) 1 else 0,
+            // Where the key last went off is not the end once the bike moves on.
+            endLat = if (atRest) a.endLat else null,
+            endLng = if (atRest) a.endLng else null,
             restSince = if (atRest) a.restSince ?: now else null,
             restLat = if (atRest) (if (a.restSince != null) a.restLat else here?.first) else null,
             restLng = if (atRest) (if (a.restSince != null) a.restLng else here?.second) else null,

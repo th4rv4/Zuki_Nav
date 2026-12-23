@@ -7,6 +7,7 @@ import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
 import android.os.Build
+import android.os.SystemClock
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -35,13 +36,15 @@ object Places {
                 lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
                 else -> LocationManager.GPS_PROVIDER
             }
-            val fallback = { lastKnown(lm)?.let { done(it.latitude, it.longitude) } }
+            val fallback = { recent: Boolean ->
+                lastKnown(lm)?.takeIf { !recent || ageMs(it) < RECENT_MS }?.let { done(it.latitude, it.longitude) }
+            }
             if (Build.VERSION.SDK_INT >= 30) {
                 lm.getCurrentLocation(provider, null, executor) { loc: Location? ->
-                    if (loc != null) done(loc.latitude, loc.longitude) else fallback()
+                    if (loc != null) done(loc.latitude, loc.longitude) else fallback(true)
                 }
             } else {
-                executor.execute { fallback() }
+                executor.execute { fallback(false) }
             }
         } catch (e: SecurityException) {
             AppLog.d("Places", "No location permission")
@@ -49,6 +52,11 @@ object Places {
             AppLog.d("Places", "Location failed: $e")
         }
     }
+
+    /** An older position than this may be from another place altogether. */
+    private const val RECENT_MS = 60_000L
+
+    private fun ageMs(loc: Location) = (SystemClock.elapsedRealtimeNanos() - loc.elapsedRealtimeNanos) / 1_000_000
 
     @Suppress("MissingPermission")
     private fun lastKnown(lm: LocationManager): Location? = try {

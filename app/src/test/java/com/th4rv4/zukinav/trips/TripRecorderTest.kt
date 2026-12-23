@@ -99,4 +99,20 @@ class TripRecorderTest {
         assertNull(trip.maxEngineC)
         assertNull(trip.avgEngineC)
     }
+
+    @Test fun anEarlierStopIsNotTheEndOfTheRide() {
+        val t = TripRecorder()
+        t.onReading(r(40, 100, 1.0), 0)
+        t.onReading(r(0, 100, 1.5), 5_000)
+        // Key off for 4 minutes for fuel, with location on.
+        t.setEndPlace(32.1, 76.3)
+        t.onReading(r(0, 100, 1.5), 245_000)
+        t.onReading(r(40, 101, 2.0), 250_000)
+        // Location off from here: where the ride ends isn't known.
+        t.onReading(r(0, 102, 3.0), 255_000)
+        val trip = t.finish()!!
+        assertEquals(32.1, trip.stopList.single().lat!!, 0.0001)
+        assertNull(trip.endLat)
+        assertNull(trip.endLng)
+    }
 }
