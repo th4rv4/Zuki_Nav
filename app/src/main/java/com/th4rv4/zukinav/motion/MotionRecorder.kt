@@ -717,9 +717,10 @@ object MotionRecorder {
             val tag = if (kind == HardEvents.Kind.BRAKING) "B" else "A"
             if (kind == HardEvents.Kind.BRAKING) { brakes++; brakeMax = maxOf(brakeMax, peakG) } else { accels++; accelMax = maxOf(accelMax, peakG) }
             val from = kmhOf(fromMs); val to = kmhOf(toMs)
-            out += "E $tag ${Clock.now()} ${(peakG * 100).toInt()} ${(seconds * 10).toInt()} $lat $lng $from $to"
+            val secs = HardEvents.secondsFor(seconds, from, to, peakG)
+            out += "E $tag ${Clock.now()} ${(peakG * 100).toInt()} ${(secs * 10).toInt()} $lat $lng $from $to"
             val what = if (kind == HardEvents.Kind.BRAKING) "Hard braking" else "Hard acceleration"
-            AppLog.d("Motion", "$what ${RideMotion.speedLine(from, to, seconds)} (%.2f g$how)".format(peakG))
+            AppLog.d("Motion", "$what ${RideMotion.speedLine(from, to, secs)} (%.2f g$how)".format(peakG))
         }
 
         private fun flush() {

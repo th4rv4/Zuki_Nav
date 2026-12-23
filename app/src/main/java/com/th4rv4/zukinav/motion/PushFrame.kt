@@ -4,6 +4,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
@@ -308,6 +309,17 @@ class HardEvents {
             if (c.changeMs < MIN_CHANGE_MS || maxOf(fromMs, toMs) < MIN_MOVING_MS) return false
             val changed = if (c.kind == Kind.BRAKING) fromMs - toMs else toMs - fromMs
             return changed >= c.changeMs * SPEED_AGREE
+        }
+
+        /**
+         * The seconds to show beside a speed change: [pushS], how long the push was felt, but
+         * never less than the change needs at [peakG], in half seconds. GPS shows a sharp change
+         * spread out wider than the push, so the push alone can be too short for it.
+         */
+        fun secondsFor(pushS: Double, fromKmh: Int, toKmh: Int, peakG: Double): Double {
+            if (peakG <= 0) return pushS
+            val least = abs(toKmh - fromKmh) / 3.6 / (peakG * MotionMath.G)
+            return if (pushS >= least) pushS else ceil(least * 2) / 2
         }
     }
 }

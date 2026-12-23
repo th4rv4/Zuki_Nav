@@ -107,6 +107,13 @@ class PushFrameTest {
         assertFalse(HardEvents.speedAgrees(c, 0.0, 2.0))
     }
 
+    @Test fun theSecondsShownFitTheSpeedsAndTheG() {
+        // 25 km/h can't be gained in 1 s at 0.36 g: it takes 2.
+        assertEquals(2.0, HardEvents.secondsFor(1.0, 0, 25, 0.36), 0.0)
+        // A push long enough for its change keeps its own time.
+        assertEquals(3.9, HardEvents.secondsFor(3.9, 82, 24, 0.46), 0.0)
+    }
+
     @Test fun aRealLeanStaysAndABodyTwistComesDown() {
         val w = 0.35
         val f = ride(0.7, 14, turn = { if (it < 10) 0.25 * sin(it) else if (it > 12) w else 0.0 }) { if (it < 10) wave(it) else 0.0 }
