@@ -248,6 +248,7 @@ class DashService : Service(), ClusterLink.Listener {
         // can take minutes to notice the bike).
         // ...except while a dash lost mid-ride may come back any moment.
         val slow = isSaving() && !TripLog.dashLost && !DropWatch.watching
+        if (TripLog.dashLost) stayAwake.hold()   // still riding, only the dash dropped out
         // Wake On Ignition: Android watches for the bike, so stop until it does.
         // ...but not while a Maps route is open: the notification shows the way left.
         if (slow && prefs.autoConnect && Wake.isSetUp(this) && !RouteWatch.isOpen(this)) {
@@ -317,6 +318,7 @@ class DashService : Service(), ClusterLink.Listener {
                 ClusterLink.State.READY -> {
                     main.removeCallbacks(connectTimeout)
                     onBike = true
+                    stayAwake.hold()
                     // After the welcome and greeting have had their turn.
                     main.removeCallbacks(showOwed)
                     main.postDelayed(showOwed, OWED_DELAY_MS)
@@ -386,12 +388,16 @@ class DashService : Service(), ClusterLink.Listener {
     /** The dash was connected and hasn't been judged switched off since. */
     private var onBike = false
 
+    /** Holds while the dash is heard, until the bike is judged off. */
+    private val stayAwake by lazy { StayAwake(applicationContext) }
+
     /**
      * The bike is off: anything held from a dropout now counts as from a
      * parked bike, and where the parked choice is Never stays on the phone.
      */
     private fun bikeOffForAlerts() {
         onBike = false
+        stayAwake.release()
         owedMissed?.riding = false
         owedMessage?.riding = false
         if (owedMissed != null && prefs.parkedCalls == ParkedAlerts.NEVER) {
@@ -526,6 +532,7 @@ class DashService : Service(), ClusterLink.Listener {
             return
         }
         lastHeardAt = SystemClock.elapsedRealtime()
+        stayAwake.hold()
         val data = BikeData.parse(value)
         if (data == null) {
             // Alive but not a reading this app reads (another model's layout, say): say so once, don't drop the link.
