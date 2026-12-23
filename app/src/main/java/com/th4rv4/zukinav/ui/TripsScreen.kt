@@ -63,7 +63,7 @@ class TripsScreen(host: MainActivity) : Screen(host) {
     private val placesSwitch = placesRow.getChildAt(placesRow.childCount - 1) as Switch
     private val routeRow = ui.switchRow(
         "Record Route",
-        "Saves a GPS point every few seconds while riding, to draw each trip on a map. Needs location, allowed all the time.",
+        "Saves a GPS point every few seconds while riding, to draw each trip on a map. Keeps the phone awake while the bike is on. Needs location, allowed all the time.",
         prefs.recordRoute && Places.hasPermission(host),
     ) { on -> setRecordRoute(on) }
     private val routeSwitch = routeRow.getChildAt(routeRow.childCount - 1) as Switch

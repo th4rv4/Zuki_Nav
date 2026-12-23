@@ -6,7 +6,7 @@ import android.os.SystemClock
 import com.th4rv4.zukinav.util.AppLog
 
 /**
- * Keeps the phone's processor awake while the bike is on; the screen can
+ * Keeps the phone's processor awake while a ride's route is recorded; the screen can
  * still go off. Without it, a phone in a pocket that isn't using GPS dozes
  * for seconds at a time mid-ride, and reconnecting to the dash waits for the
  * phone to wake up.
@@ -33,7 +33,7 @@ class StayAwake(private val ctx: Context) {
                 .also { lock = it }
             w.acquire(HOLD_MS)
             renewedAt = now
-            if (!held) AppLog.d("Dash", "Keeping the phone awake while the bike is on")
+            if (!held) AppLog.d("Dash", "Keeping the phone awake to record the ride")
         } catch (e: Exception) {
             AppLog.d("Dash", "Could not keep the phone awake: $e")
         }
