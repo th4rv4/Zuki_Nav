@@ -54,7 +54,7 @@ object TripLog {
         dashLost = false
         changed()
         val id = recorder.active?.start ?: return
-        AppLog.d("Trips", "Bike off")
+        AppLog.d("Trips", "Bike off · Zuki Nav ${AppLog.version}")
         RouteRecorder.update(ctx, id, null, keyOn = false, routeOpen = RouteWatch.isOpen(ctx))
         MotionRecorder.pause()
     }
@@ -102,7 +102,7 @@ object TripLog {
         val maxStep = (TripRecorder.MAX_STEP_MS * maxOf(1.0, Clock.speed / 5)).toLong()
         recorder.onReading(d, now, routeOpen, here, gapWasRiding, maxStep)?.let { save(ctx, it) }
         if (recorder.justStarted) {
-            AppLog.d("Trips", "Ride started at ODO ${d.odoKm}")
+            AppLog.d("Trips", "Ride started at ODO ${d.odoKm} · Zuki Nav ${AppLog.version}")
             if (prefs.tripPlaces) Places.locate(ctx) { lat, lng -> main.post { recorder.setStartPlace(lat, lng); persist(ctx) } }
         } else if ((recorder.active?.stops?.size ?: 0) > stopsBefore) {
             val s = recorder.active!!.stops.last()
@@ -229,7 +229,7 @@ object TripLog {
             MotionStore.delete(ctx, trip.id)
             return false
         }
-        AppLog.d("Trips", "Ride saved: ${trip.distanceKm} km, top ${trip.topSpeedKmh} km/h")
+        AppLog.d("Trips", "Ride saved: ${trip.distanceKm} km, top ${trip.topSpeedKmh} km/h · Zuki Nav ${AppLog.version}")
         val app = ctx.applicationContext
         TripStore.add(app, trip)
         com.th4rv4.zukinav.backup.Backup.afterTrip(app)

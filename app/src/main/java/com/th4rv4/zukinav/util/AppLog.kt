@@ -1,6 +1,7 @@
 package com.th4rv4.zukinav.util
 
 import android.content.Context
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
@@ -33,6 +34,10 @@ object AppLog {
     private val fmt = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
     private val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
+    /** This build, like "2.9.5 (79)", so a log tells which fixes it had. Known once [attach] has run. */
+    @Volatile var version = "?"
+        private set
+
     /** Where the files go, once known; lines before that wait in [pending]. */
     @Volatile private var dir: File? = null
     private val pending = ArrayList<Pair<Long, String>>()
@@ -62,6 +67,7 @@ object AppLog {
         val d = File(ctx.applicationContext.filesDir, "logs").apply { mkdirs() }
         synchronized(lines) {
             if (dir != null) return
+            version = readVersion(ctx)
             scrubOnce(d)
             // What was logged before this run, so the log screen still shows it.
             val earlier = try {
@@ -79,15 +85,30 @@ object AppLog {
             pending.clear()
         }
         writer.post { prune(d) }
+        // The kept days can span an update: this marks where each version took over.
+        d("App", "Zuki Nav $version running")
     }
+
+    private fun readVersion(ctx: Context): String = try {
+        val p = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+        "${p.versionName} (${p.longVersionCode})"
+    } catch (_: Exception) {
+        "?"
+    }
+
+    /** The first line of a shared log: the app, phone and Android it came from. */
+    private fun header() =
+        "Zuki Nav $version · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}"
 
     fun snapshot(): List<String> = synchronized(lines) { lines.toList() }
 
     /**
-     * The whole kept log, oldest first, a header before each day: for
-     * sharing. Falls back to what is in memory.
+     * The whole kept log for sharing: which version and phone, then the days,
+     * oldest first, a header before each. Falls back to what is in memory.
      */
-    fun full(): String {
+    fun full(): String = header() + "\n" + days()
+
+    private fun days(): String {
         val d = dir ?: return snapshot().joinToString("\n")
         flushNow()
         val files = d.listFiles { f -> f.name.startsWith("log-") && f.name.endsWith(".txt") }
