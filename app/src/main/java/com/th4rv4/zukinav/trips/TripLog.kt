@@ -7,6 +7,7 @@ import com.th4rv4.zukinav.motion.MotionRecorder
 import com.th4rv4.zukinav.motion.MotionStore
 import com.th4rv4.zukinav.nav.RouteWatch
 import com.th4rv4.zukinav.protocol.BikeData
+import com.th4rv4.zukinav.thermal.RideTemps
 import com.th4rv4.zukinav.util.AppLog
 import com.th4rv4.zukinav.util.Clock
 import com.th4rv4.zukinav.util.Places
@@ -57,6 +58,7 @@ object TripLog {
         AppLog.d("Trips", "Bike off · Zuki Nav ${AppLog.version}")
         RouteRecorder.update(ctx, id, null, keyOn = false, routeOpen = RouteWatch.isOpen(ctx))
         MotionRecorder.pause()
+        RideTemps.flush(ctx)
     }
 
     /** The dash dropped out while riding: keep the ride and its route going on GPS. */
@@ -110,6 +112,7 @@ object TripLog {
         }
         // Also picks the route back up after the app was restarted mid-ride.
         val id = recorder.active?.start
+        if (id != null) d.engineTempC?.let { RideTemps.onReading(ctx, id, it, now) }
         if (prefs.recordRoute && id != null) RouteRecorder.update(ctx, id, d.speedKmh, keyOn = true, routeOpen = routeOpen)
         else if (!prefs.recordRoute && RouteRecorder.recordingId != null) RouteRecorder.stop()
         // Lean and g-force ride along with the route: same GPS, same setting.
@@ -222,11 +225,13 @@ object TripLog {
         val prefs = Prefs(ctx)
         if (RouteRecorder.recordingId == trip.id) RouteRecorder.stop()
         if (MotionRecorder.recordingId == trip.id) MotionRecorder.stop()
+        RideTemps.flush(ctx)
         val minKm = if (prefs.skipShortTrips) SHORT_RIDE_KM else 0.1
         if (trip.distanceKm < minKm) {
             AppLog.d("Trips", "Ride of ${trip.distanceKm} km not saved (too short)")
             RouteStore.delete(ctx, trip.id)
             MotionStore.delete(ctx, trip.id)
+            RideTemps.delete(ctx, trip.id)
             return false
         }
         AppLog.d("Trips", "Ride saved: ${trip.distanceKm} km, top ${trip.topSpeedKmh} km/h · Zuki Nav ${AppLog.version}")

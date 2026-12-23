@@ -8,6 +8,7 @@ import android.widget.TextView
 import com.th4rv4.zukinav.R
 import com.th4rv4.zukinav.protocol.EngineState
 import com.th4rv4.zukinav.service.DashService
+import com.th4rv4.zukinav.thermal.RideTemps
 import com.th4rv4.zukinav.thermal.ThermalSession
 import com.th4rv4.zukinav.thermal.Thermals
 import com.th4rv4.zukinav.trips.RouteStore
@@ -190,13 +191,16 @@ class ThermalsScreen(host: MainActivity) : Screen(host) {
         warmUpNote.visibility = View.GONE
         monitorWhen.text = header
 
-        val points = RouteStore.points(host, t).filter { it.engineC != null }
-        graph.set(points.map { ThermalSession.Sample(it.at, it.engineC!!) }, prefs.engineWarmC, prefs.engineHotC)
+        // Older rides only have the temperatures saved along their route.
+        val temps = RideTemps.read(host, t.id, t.start, t.end).ifEmpty {
+            RouteStore.points(host, t).mapNotNull { p -> p.engineC?.let { ThermalSession.Sample(p.at, it) } }
+        }
+        graph.set(temps, prefs.engineWarmC, prefs.engineHotC)
         maxText.text = maxC.toString()
         avgText.text = t.avgEngineC?.toString() ?: "--"
         val hot = prefs.engineHotC
-        val aboveHotS = if (hot <= 0) null else points.zipWithNext()
-            .filter { (a, _) -> a.engineC!! >= hot }
+        val aboveHotS = if (hot <= 0) null else temps.zipWithNext()
+            .filter { (a, _) -> a.tempC >= hot }
             .sumOf { (a, b) -> ((b.at - a.at) / 1000).coerceIn(0, 60) }
         hotText.text = aboveHotS?.let { TripFormat.shortDuration(it) } ?: "--"
 
