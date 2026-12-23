@@ -88,6 +88,9 @@ class MainActivity : Activity() {
         val filter = android.content.IntentFilter(android.bluetooth.BluetoothAdapter.ACTION_STATE_CHANGED)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(bluetoothReceiver, filter, RECEIVER_NOT_EXPORTED)
         else registerReceiver(bluetoothReceiver, filter)
+        val location = android.content.IntentFilter(android.location.LocationManager.PROVIDERS_CHANGED_ACTION)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(locationReceiver, location, RECEIVER_NOT_EXPORTED)
+        else registerReceiver(locationReceiver, location)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -167,7 +170,9 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         try { unregisterReceiver(bluetoothReceiver) } catch (_: Exception) {}
+        try { unregisterReceiver(locationReceiver) } catch (_: Exception) {}
         bluetoothSheet?.dismiss()
+        locationSheet?.dismiss()
         Updater.removeListener(launchCheckListener)
         super.onDestroy()
     }
@@ -213,6 +218,7 @@ class MainActivity : Activity() {
         resumed = true
         current?.onShow()
         checkBluetooth()
+        checkLocation()
         wakeIfAsleep()
     }
 
@@ -267,28 +273,82 @@ class MainActivity : Activity() {
     private fun checkBluetooth() {
         if (bluetoothOn()) { bluetoothSheet?.dismiss(); return }
         if (bluetoothSnoozed || bluetoothSheet != null || isFinishing) return
-        val icon = ui.iconTile(R.drawable.ic_bluetooth, 60, 30, Palette.ACCENT_SOFT, Palette.ACCENT_BG, 30)
+        bluetoothSheet = offSheet(
+            R.drawable.ic_bluetooth, "Bluetooth Is Off",
+            "Zuki Nav needs Bluetooth to talk to your dash. This closes by itself once it's on.",
+            "Turn On Bluetooth", { turnOnBluetooth() }, { bluetoothSnoozed = true },
+        ).apply { setOnDismissListener { bluetoothSheet = null; if (resumed) checkLocation() } }
+    }
+
+    /** The popup for something switched off that the app needs: what, why, a button to turn it on, and Not Now. */
+    private fun offSheet(icon: Int, title: String, body: String, button: String, turnOn: () -> Unit, notNow: () -> Unit): android.app.Dialog {
         val iconRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER
-            addView(icon, LinearLayout.LayoutParams(ui.dp(60), ui.dp(60)))
+            addView(ui.iconTile(icon, 60, 30, Palette.ACCENT_SOFT, Palette.ACCENT_BG, 30), LinearLayout.LayoutParams(ui.dp(60), ui.dp(60)))
         }
         lateinit var sheet: android.app.Dialog
         sheet = ui.sheet(
             iconRow,
             ui.vstack(
                 4,
-                ui.text("Bluetooth Is Off", 18f, Palette.TEXT, Ui.Weight.BOLD).apply { gravity = Gravity.CENTER },
-                ui.text("Zuki Nav needs Bluetooth to talk to your dash. This closes by itself once it's on.", 13f, Palette.MUTED)
-                    .apply { gravity = Gravity.CENTER },
+                ui.text(title, 18f, Palette.TEXT, Ui.Weight.BOLD).apply { gravity = Gravity.CENTER },
+                ui.text(body, 13f, Palette.MUTED).apply { gravity = Gravity.CENTER },
             ),
-            ui.button("Turn On Bluetooth", Ui.Btn.PRIMARY, 50) { turnOnBluetooth() },
+            ui.button(button, Ui.Btn.PRIMARY, 50) { turnOn() },
             ui.button("Not Now", Ui.Btn.SECONDARY, 48) {
-                bluetoothSnoozed = true
+                notNow()
                 sheet.dismiss()
             },
         )
-        sheet.setOnDismissListener { bluetoothSheet = null }
-        bluetoothSheet = sheet
+        return sheet
+    }
+
+    // ---- location off popup -------------------------------------------------
+
+    private var locationSheet: android.app.Dialog? = null
+
+    /** "Not Now" hides the popup until location is next switched off, or Lean & G-Force is turned on. */
+    private var locationSnoozed = false
+
+    /** Location was switched on or off, from Quick Settings too. */
+    private val locationReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: Intent) {
+            if (gpsOn()) locationSnoozed = false
+            if (resumed) checkLocation()
+        }
+    }
+
+    private fun gpsOn(): Boolean = try {
+        getSystemService(android.location.LocationManager::class.java)
+            ?.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) ?: true
+    } catch (_: Exception) {
+        true
+    }
+
+    /**
+     * Asks to turn location on while it is off and Lean & G-Force is on, which measures
+     * nothing without it; closes on its own once it is on. Bluetooth asks first.
+     * [again] asks even after Not Now.
+     */
+    fun checkLocation(again: Boolean = false) {
+        val wanted = prefs.motion && prefs.recordRoute && com.th4rv4.zukinav.util.Places.hasForeground(this)
+        if (!wanted || gpsOn()) { locationSheet?.dismiss(); return }
+        if (again) locationSnoozed = false
+        if (locationSnoozed || locationSheet != null || bluetoothSheet != null || isFinishing) return
+        locationSheet = offSheet(
+            R.drawable.ic_location, "Location Is Off",
+            "Lean & G-Force needs location to measure your ride. This closes by itself once it's on.",
+            "Turn On Location", { openLocationSettings() }, { locationSnoozed = true },
+        ).apply { setOnDismissListener { locationSheet = null } }
+    }
+
+    /** Android has no prompt of its own for this without Google's services, so its Location page opens. */
+    private fun openLocationSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+        } catch (e: Exception) {
+            toast("Turn location on from Quick Settings")
+        }
     }
 
     /** Android's own "turn on Bluetooth?" prompt, or Bluetooth settings where that is not allowed. */

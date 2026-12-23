@@ -303,6 +303,7 @@ class MotionScreen(host: MainActivity) : Screen(host) {
                 prefs.recordRoute = true
                 prefs.motion = true
                 host.toast("Your next ride's lean and g-force will be measured")
+                host.checkLocation(again = true)
             } else {
                 host.toast("Lean & G-Force needs location allowed all the time")
             }
