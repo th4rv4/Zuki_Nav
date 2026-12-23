@@ -60,12 +60,31 @@ object MotionRecorder {
     private var handler: Handler? = null
     private var appContext: Context? = null
     private var running = false
+    /** The ride that has been told in the log that location is off, so it is said once. */
+    private var saidOffFor: Long? = null
 
-    /** Starts (or carries on) recording ride [id]. Main thread. */
+    /**
+     * Starts (or carries on) recording ride [id]. Called with every reading from the dash, so
+     * it also notices location going off or on mid-ride: nothing here can be worked out
+     * without GPS, so the sensors are left off until it's back. Main thread.
+     */
     fun start(ctx: Context, id: Long) {
-        if (recordingId == id && running) return
+        val gpsOn = gpsOn(ctx)
+        if (recordingId == id && running && gpsOn) return
         if (recordingId != null && recordingId != id) stop()
         recordingId = id
+        if (!gpsOn) {
+            if (running) {
+                running = false
+                handler?.post { session.end("location off") }
+            }
+            if (saidOffFor != id) {
+                saidOffFor = id
+                AppLog.d("Motion", "Location is off or not allowed: not measuring until it's on")
+            }
+            return
+        }
+        saidOffFor = null
         appContext = ctx.applicationContext
         val h = handler ?: run {
             val t = HandlerThread("motion").also { it.start() }
@@ -74,6 +93,13 @@ object MotionRecorder {
         }
         running = true
         h.post { session.begin(ctx.applicationContext, id) }
+    }
+
+    private fun gpsOn(ctx: Context): Boolean = try {
+        Places.hasForeground(ctx) &&
+            ctx.getSystemService(LocationManager::class.java)?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true
+    } catch (_: Exception) {
+        false
     }
 
     /** The bike went off: stop the sensors, the ride may still go on. Main thread. */
