@@ -66,6 +66,12 @@ object TripStore {
         return merged
     }
 
+    /**
+     * Takes a saved ride back off the list because it goes on after all (Undo for End
+     * Ride). Its route, temperatures and motion readings stay, and carry on from there.
+     */
+    fun reopen(ctx: Context, id: Long) = change(ctx) { list -> list.removeAll { it.id == id } }
+
     fun delete(ctx: Context, id: Long) = change(ctx) { list ->
         list.removeAll { it.id == id }
         RouteStore.delete(ctx, id)

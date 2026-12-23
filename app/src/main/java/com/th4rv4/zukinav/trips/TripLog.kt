@@ -182,7 +182,7 @@ object TripLog {
     fun undoEnd(ctx: Context, e: Ended) {
         restore(ctx)
         if (recorder.active != null) return
-        TripStore.delete(ctx.applicationContext, e.trip.id)
+        TripStore.reopen(ctx.applicationContext, e.trip.id)
         recorder.active = e.active
         AppLog.d("Trips", "End Ride undone")
         persist(ctx)
