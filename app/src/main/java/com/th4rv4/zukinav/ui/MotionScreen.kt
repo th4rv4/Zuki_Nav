@@ -43,11 +43,13 @@ class MotionScreen(host: MainActivity) : Screen(host) {
         13f, Palette.MUTED,
     )
     private val emptyNote = ui.text("Ride with Lean & G-Force on and your lean and g-force show here after the ride.", 13f, Palette.MUTED)
+    /** Lean & G-Force is on, but there is no trip to save it with. */
+    private val noTripsNote = ui.text("Record Trips is off, so nothing is measured. Turn it on in Trips.", 13f, Palette.WARN)
     private val motionRow = ui.switchRow(
         "Lean & G-Force",
-        "Works out lean angle, cornering and hard braking from the phone's motion sensors while the route is recorded. " +
-            "Pocket, bag or mount all work. Needs location, allowed all the time.",
-        prefs.motion && prefs.recordRoute && Places.hasPermission(host),
+        "Works out lean angle, cornering and hard braking from the phone's motion sensors and GPS. Pocket, bag or mount all work. " +
+            "With Record Route on too, they show on the trip's map. Keeps the phone awake while the bike is on. Needs location, allowed all the time.",
+        prefs.motion && Places.hasPermission(host),
     ) { on -> setMotion(on) }
     private val motionSwitch = motionRow.getChildAt(motionRow.childCount - 1) as Switch
     private val rawRow = ui.switchRow(
@@ -57,7 +59,11 @@ class MotionScreen(host: MainActivity) : Screen(host) {
     ) { on ->
         prefs.motionRaw = on
         MotionRecorder.rawChanged()
-        host.toast(if (on) "Raw readings will be saved while a ride is measured" else "Raw readings are off")
+        host.toast(when {
+            !on -> "Raw readings are off"
+            !prefs.motion -> "Turn on Lean & G-Force too, to save raw readings"
+            else -> "Raw readings will be saved while a ride is measured"
+        })
     }
     private var syncing = false
     private var lastTrip: Trip? = null
@@ -118,6 +124,7 @@ class MotionScreen(host: MainActivity) : Screen(host) {
         view = host.page(
             host.bikeHeader(MainActivity.BIKE_MOTION),
             offNote,
+            noTripsNote,
             emptyNote,
             gCard,
             barsCard,
@@ -143,7 +150,7 @@ class MotionScreen(host: MainActivity) : Screen(host) {
         // A picked ride stays when coming back from it, and clears otherwise.
         if (!host.cameBackFromTrip()) picked = null
         TripStore.addListener(changed)
-        if (!host.askingLocation) showSwitch(prefs.motion && prefs.recordRoute && Places.hasPermission(host))
+        if (!host.askingLocation) showSwitch(prefs.motion && Places.hasPermission(host))
         render()
     }
 
@@ -152,12 +159,13 @@ class MotionScreen(host: MainActivity) : Screen(host) {
     }
 
     private fun render() {
-        val on = prefs.motion && prefs.recordRoute
+        val on = prefs.motion
         val rides = recent()
         val last = rides.firstOrNull()
         lastTrip = last?.first
         offNote.visibility = if (on) View.GONE else View.VISIBLE
-        emptyNote.visibility = if (on && last == null) View.VISIBLE else View.GONE
+        noTripsNote.visibility = if (on && !prefs.recordTrips) View.VISIBLE else View.GONE
+        emptyNote.visibility = if (on && prefs.recordTrips && last == null) View.VISIBLE else View.GONE
         listOf(gCard, healthCard).forEach { it.visibility = if (last == null) View.GONE else View.VISIBLE }
         barsCard.visibility = if (rides.size >= 2) View.VISIBLE else View.GONE
         if (last == null) return
@@ -300,9 +308,8 @@ class MotionScreen(host: MainActivity) : Screen(host) {
         if (!on) { prefs.motion = false; render(); return }
         host.requestTripLocation { granted ->
             if (granted) {
-                prefs.recordRoute = true
                 prefs.motion = true
-                host.toast("Your next ride's lean and g-force will be measured")
+                host.toast(if (prefs.recordTrips) "Your next ride's lean and g-force will be measured" else "Turn on Record Trips too, to measure your rides")
                 host.checkLocation(again = true)
             } else {
                 host.toast("Lean & G-Force needs location allowed all the time")

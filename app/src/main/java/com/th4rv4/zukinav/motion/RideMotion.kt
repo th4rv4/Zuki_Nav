@@ -29,9 +29,9 @@ data class RideMotion(
 ) {
     val maxLeanDeg: Double get() = maxOf(rightDeg, leftDeg)
 
-    /** A hard braking (B) or acceleration (A) where it happened. */
+    /** A hard braking (B) or acceleration (A), and where it happened if the route was recorded too. */
     data class Event(
-        val braking: Boolean, val at: Long, val g: Double, val lat: Double, val lng: Double,
+        val braking: Boolean, val at: Long, val g: Double, val lat: Double?, val lng: Double?,
         /** Speeds (km/h, on the dash's scale) before and after, and how long it took; null on rides saved before these were kept. */
         val fromKmh: Int? = null, val toKmh: Int? = null, val seconds: Double? = null,
     ) {
@@ -56,7 +56,7 @@ data class RideMotion(
             at to tenths / 10.0
         }
 
-        /** The hard brakings and accelerations, with where they happened. */
+        /** The hard brakings and accelerations, with where they happened if known. */
         fun events(lines: List<String>): List<Event> = lines.mapNotNull { line ->
             if (!line.startsWith("E ")) return@mapNotNull null
             val p = line.split(' ')
@@ -65,8 +65,8 @@ data class RideMotion(
                 braking = p[1] == "B",
                 at = p[2].toLongOrNull() ?: return@mapNotNull null,
                 g = (p[3].toIntOrNull() ?: return@mapNotNull null) / 100.0,
-                lat = p[5].toDoubleOrNull() ?: return@mapNotNull null,
-                lng = p[6].toDoubleOrNull() ?: return@mapNotNull null,
+                lat = p[5].toDoubleOrNull(),
+                lng = p[6].toDoubleOrNull(),
                 fromKmh = p.getOrNull(7)?.toIntOrNull(),
                 toKmh = p.getOrNull(8)?.toIntOrNull(),
                 seconds = p.getOrNull(4)?.toIntOrNull()?.let { it / 10.0 },

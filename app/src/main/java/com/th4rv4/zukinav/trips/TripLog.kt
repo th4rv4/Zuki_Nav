@@ -69,7 +69,7 @@ object TripLog {
         bikeOff = false
         val id = recorder.active?.start
         if (id != null && Prefs(ctx).recordRoute) RouteRecorder.update(ctx, id, null, keyOn = true, routeOpen = RouteWatch.isOpen(ctx))
-        if (id != null && Prefs(ctx).recordRoute && Prefs(ctx).motion) MotionRecorder.start(ctx, id)
+        if (id != null && Prefs(ctx).motion) MotionRecorder.start(ctx, id)
         changed()
     }
 
@@ -116,8 +116,8 @@ object TripLog {
         if (id != null) d.engineTempC?.let { RideTemps.onReading(ctx, id, it, now) }
         if (prefs.recordRoute && id != null) RouteRecorder.update(ctx, id, d.speedKmh, keyOn = true, routeOpen = routeOpen)
         else if (!prefs.recordRoute && RouteRecorder.recordingId != null) RouteRecorder.stop()
-        // Lean and g-force ride along with the route: same GPS, same setting.
-        if (prefs.recordRoute && prefs.motion && id != null) MotionRecorder.start(ctx, id)
+        // Lean and g-force use GPS of their own, so they work with or without a recorded route.
+        if (prefs.motion && id != null) MotionRecorder.start(ctx, id)
         else if (MotionRecorder.recordingId != null) MotionRecorder.stop()
         persist(ctx)
         if (wasOff || recorder.justStarted) changed()

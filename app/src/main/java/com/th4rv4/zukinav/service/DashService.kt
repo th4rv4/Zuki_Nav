@@ -392,12 +392,11 @@ class DashService : Service(), ClusterLink.Listener {
     private val stayAwake by lazy { StayAwake(applicationContext) }
 
     /**
-     * Only for what measures all the time: Record Route, and Lean & G-Force
-     * with it. The rest wakes the phone as the dash speaks. Turned off
-     * mid-ride, the phone may sleep from the next reading.
+     * Only for what measures all the time: Record Route or Lean & G-Force. The
+     * rest wakes the phone as the dash speaks. Turned off mid-ride, the phone may sleep from the next reading.
      */
     private fun keepAwake() {
-        if (prefs.recordTrips && prefs.recordRoute) stayAwake.hold() else stayAwake.release()
+        if (prefs.recordTrips && (prefs.recordRoute || prefs.motion)) stayAwake.hold() else stayAwake.release()
     }
 
     /**

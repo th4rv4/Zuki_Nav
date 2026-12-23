@@ -6,9 +6,9 @@ import java.io.File
 
 /**
  * Each ride's lean and g-force readings as a small text file,
- * motion/<trip id>.txt, kept next to its route. One line each:
+ * motion/<trip id>.txt, with or without a route. One line each:
  *  - `L <time> <lean, tenths of a degree, right positive>` once a second
- *  - `E <B|A> <time> <peak g × 100> <seconds × 10> <lat> <lng>` a hard braking or acceleration
+ *  - `E <B|A> <time> <peak g × 100> <seconds × 10> <lat> <lng>` a hard braking or acceleration; `- -` for the place when Record Route is off
  *  - `S <key=value ...>` a summary of one stretch of riding (the bike can be switched off and on in one ride)
  */
 object MotionStore {

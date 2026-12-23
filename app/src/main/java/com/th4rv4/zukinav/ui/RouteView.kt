@@ -255,13 +255,15 @@ class RouteView(ctx: Context, private val thumbnail: Boolean = false, private va
         left?.let { pin(canvas, pts, indexAt(it.first), "Max L ${maxLeft.toInt()}°", toLeft = true) }
         right?.let { pin(canvas, pts, indexAt(it.first), "Max R ${maxRight.toInt()}°", toLeft = false) }
 
+        // Only those whose place was kept.
+        val events = this.events.filter { it.lat != null && it.lng != null }
         if (events.isEmpty()) return
         val lat0 = (points.minOf { it.lat } + points.maxOf { it.lat }) / 2
         val k = Math.cos(Math.toRadians(lat0)) * 111_320.0
         val ep = FloatArray(events.size * 2)
         events.forEachIndexed { i, e ->
-            ep[2 * i] = (e.lng * k * s + ox).toFloat()
-            ep[2 * i + 1] = (-e.lat * 111_320.0 * s + oy).toFloat()
+            ep[2 * i] = (e.lng!! * k * s + ox).toFloat()
+            ep[2 * i + 1] = (-e.lat!! * 111_320.0 * s + oy).toFloat()
         }
         if (zoomable) view.mapPoints(ep)
         val r = 10 * d

@@ -718,7 +718,9 @@ object MotionRecorder {
             if (kind == HardEvents.Kind.BRAKING) { brakes++; brakeMax = maxOf(brakeMax, peakG) } else { accels++; accelMax = maxOf(accelMax, peakG) }
             val from = kmhOf(fromMs); val to = kmhOf(toMs)
             val secs = HardEvents.secondsFor(seconds, from, to, peakG)
-            out += "E $tag ${Clock.now()} ${(peakG * 100).toInt()} ${(secs * 10).toInt()} $lat $lng $from $to"
+            // With Record Route off, where the rider was is not kept here either.
+            val place = if (ctx?.let { Prefs(it).recordRoute } == true) "$lat $lng" else "- -"
+            out += "E $tag ${Clock.now()} ${(peakG * 100).toInt()} ${(secs * 10).toInt()} $place $from $to"
             val what = if (kind == HardEvents.Kind.BRAKING) "Hard braking" else "Hard acceleration"
             AppLog.d("Motion", "$what ${RideMotion.speedLine(from, to, secs)} (%.2f g$how)".format(peakG))
         }

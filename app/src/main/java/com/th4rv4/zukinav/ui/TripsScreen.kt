@@ -125,7 +125,7 @@ class TripsScreen(host: MainActivity) : Screen(host) {
 
     private fun setRecordRoute(on: Boolean) {
         if (syncingPlaces) return
-        if (!on) { prefs.recordRoute = false; prefs.motion = false; return }
+        if (!on) { prefs.recordRoute = false; return }
         host.requestTripLocation { granted ->
             prefs.recordRoute = granted
             showSwitch(routeSwitch, granted)

@@ -6,7 +6,7 @@ import android.os.SystemClock
 import com.th4rv4.zukinav.util.AppLog
 
 /**
- * Keeps the phone's processor awake while a ride's route is recorded; the screen can
+ * Keeps the phone's processor awake while a ride's route or lean is recorded; the screen can
  * still go off. Without it, a phone in a pocket that isn't using GPS dozes
  * for seconds at a time mid-ride, and reconnecting to the dash waits for the
  * phone to wake up.

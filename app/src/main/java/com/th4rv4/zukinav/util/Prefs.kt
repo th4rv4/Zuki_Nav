@@ -211,7 +211,7 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(K_TRIPS_ROUTE, false)
         set(v) = sp.edit().putBoolean(K_TRIPS_ROUTE, v).apply()
 
-    /** Lean & G-Force: measure lean, cornering and hard braking while the route is recorded. */
+    /** Lean & G-Force: measure lean, cornering and hard braking on each recorded trip, with or without its route. */
     var motion: Boolean
         get() = sp.getBoolean(K_MOTION, false)
         set(v) = sp.edit().putBoolean(K_MOTION, v).apply()

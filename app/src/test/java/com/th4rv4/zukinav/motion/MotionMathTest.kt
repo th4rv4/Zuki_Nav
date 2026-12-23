@@ -195,6 +195,14 @@ class MotionMathTest {
         assertFalse(e[1].braking)
     }
 
+    @Test fun hardEventsCountWithoutAPlace() {
+        // Record Route off: no place is kept, the braking still is.
+        val e = RideMotion.events(listOf("E B 1000 36 40 - - 73 35")).single()
+        assertNull(e.lat)
+        assertNull(e.lng)
+        assertEquals("73 → 35 km/h in 4 s", e.speedText)
+    }
+
     // Gravity held by the gyro, so a long hard braking isn't taken for a tilt.
 
     private val tiltedGravity = doubleArrayOf(0.0, -5.3, -8.25)   // phone lying tilted: |g| = 9.81

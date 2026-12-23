@@ -331,7 +331,7 @@ class MainActivity : Activity() {
      * [again] asks even after Not Now.
      */
     fun checkLocation(again: Boolean = false) {
-        val wanted = prefs.motion && prefs.recordRoute && com.th4rv4.zukinav.util.Places.hasForeground(this)
+        val wanted = prefs.motion && prefs.recordTrips && com.th4rv4.zukinav.util.Places.hasForeground(this)
         if (!wanted || gpsOn()) { locationSheet?.dismiss(); return }
         if (again) locationSnoozed = false
         if (locationSnoozed || locationSheet != null || bluetoothSheet != null || isFinishing) return
