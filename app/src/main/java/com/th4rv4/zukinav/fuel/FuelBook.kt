@@ -78,7 +78,7 @@ object FuelBook {
     /** Whether strip piece [segment] (1..[MAX_BARS], piece 1 being the E bar) is lit steadily while the gauge shows [bars]. */
     fun segmentLit(bars: Int?, segment: Int): Boolean = bars != null && segment in 1..bars
 
-    /** The E bar, the last bar, blinks while the gauge shows 0 bars: the reserve. */
+    /** 0 bars is the reserve: E blinks on the dash, and the app lights its own R piece instead. */
     fun reserveLit(bars: Int?): Boolean = bars == 0
 
     /** A new gauge level must show this many readings in a row (about 15 s). */

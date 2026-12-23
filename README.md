@@ -222,8 +222,9 @@ on the dash at the next ride: Never, 30 Min, 1 Hr or Always.
   improves with every tank. A **"--"** on the Fuel screen is still the
   estimate from your tank size.
 - The first bar, the one with the **E**, is the last bar. When it starts
-  **blinking** on the dash, you're on **reserve**, and the app says so on the
-  Ride tab and the Fuel screen.
+  **blinking** on the dash, you're on **reserve**. The app keeps that apart:
+  its own **R** piece lights up on the Ride tab and the Fuel screen, with the
+  km the reserve should last.
 - Refuels are noticed on their own when the bars jump back up, and you can
   add one by hand. Average, Last Tank and Cost per km need two full refills
   to measure a whole tank between them.

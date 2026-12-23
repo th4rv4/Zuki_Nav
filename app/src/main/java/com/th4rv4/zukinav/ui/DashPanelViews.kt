@@ -196,9 +196,10 @@ class TurnRingView(ctx: Context) : View(ctx) {
 /**
  * Fuel (or battery) drawn like the dash's fuel gauge: six pieces edge to edge,
  * the first one the E bar (bar 1) and the rest slanted segments. Green with
- * plenty left, orange from 3 bars, red from 2. The E bar is steady while it is
- * just the last bar and pulses red at 0 bars, the reserve, as it blinks on the
- * dash. Battery has no E bar, so all six are segments.
+ * plenty left, orange from 3 bars, red from 2. E only ever means the last bar:
+ * the reserve, 0 bars, when E blinks on the dash, is a small R piece of its own
+ * on the left, a faint outline until then and pulsing red once on it. Battery
+ * has neither, so it is six segments.
  */
 class FuelCellsView(ctx: Context) : View(ctx) {
 
@@ -217,6 +218,10 @@ class FuelCellsView(ctx: Context) : View(ctx) {
         typeface = DashFonts.numbers
         textSize = ctx.dpf(13f)
     }
+    private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = ctx.dpf(1f) }
+    /** The R piece, and the wider gap that sets it apart from the six bars. */
+    private val reserveWidth = ctx.dpf(22f)
+    private val reserveGap = ctx.dpf(11f)
     private val path = Path()
     private val rect = RectF()
 
@@ -225,7 +230,7 @@ class FuelCellsView(ctx: Context) : View(ctx) {
     private var pulse = 1f
     private var pulser: ValueAnimator? = null
 
-    /** The first piece is the E bar; off for battery, which has no reserve bar. */
+    /** The first bar is the E bar, with the R piece before it; off for battery, which has neither. */
     var showE = true
         set(v) {
             if (field != v) {
@@ -249,7 +254,7 @@ class FuelCellsView(ctx: Context) : View(ctx) {
     fun set(filled: Int, total: Int) {
         this.filled = filled.coerceIn(0, total)
         this.total = total
-        // Fuel pulses only in reserve (0 bars), as the E bar blinks on the dash;
+        // Fuel pulses only in reserve (0 bars), when the E bar blinks on the dash;
         // battery has no reserve, so it pulses on its last step.
         val low = if (showE) filled == 0 else filled <= 1
         if (low && pulser == null) {
@@ -284,13 +289,26 @@ class FuelCellsView(ctx: Context) : View(ctx) {
         val top = (height - cellHeight) / 2
         val bottom = top + cellHeight
         val color = levelColor
-        val slotW = (w - gap * (total - 1)) / total
+        val start = if (showE) reserveWidth + reserveGap else 0f
+        val slotW = (w - start - gap * (total - 1)) / total
         val slant = cellHeight * 0.25f
+        if (showE) {
+            val on = filled == 0
+            val inset = outline.strokeWidth / 2
+            rect.set(inset, top, reserveWidth - inset, bottom)
+            path.reset()
+            path.addRoundRect(rect, radius, radius, Path.Direction.CW)
+            drawPiece(canvas, on, RESERVE, top)
+            if (!on) {
+                outline.color = withAlpha(RESERVE, 0.5f)
+                canvas.drawPath(path, outline)
+            }
+            drawLetter(canvas, "R", if (on) ON_LETTER else RESERVE, (top + bottom) / 2)
+        }
         for (i in 0 until total) {
-            val left = i * (slotW + gap)
+            val left = start + i * (slotW + gap)
             val isE = showE && i == 0
-            // The E bar also shows while the gauge reads 0: that is the reserve blinking.
-            val on = i < filled || (isE && filled == 0)
+            val on = i < filled
             path.reset()
             if (isE) {
                 rect.set(left, top, left + slotW - slant / 2, bottom)
@@ -302,22 +320,35 @@ class FuelCellsView(ctx: Context) : View(ctx) {
                 path.lineTo(left + slant, top)
                 path.close()
             }
-            if (on) {
-                glow.color = withAlpha(color, 0.55f * pulse)
-                if (!Palette.isLight) canvas.drawPath(path, glow)
-                fill.color = withAlpha(color, pulse)
-                canvas.drawPath(path, fill)
-                shine.shader = LinearGradient(0f, top, 0f, top + cellHeight / 2, 0x59FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
-                canvas.drawPath(path, shine)
-            } else {
-                fill.color = Palette.TRACK
-                canvas.drawPath(path, fill)
-            }
-            if (isE) {
-                letter.color = if (on) 0xFF0B0B0B.toInt() else Palette.MUTED
-                canvas.drawText("E", rect.centerX(), (top + bottom) / 2 - (letter.ascent() + letter.descent()) / 2, letter)
-            }
+            drawPiece(canvas, on, color, top)
+            if (isE) drawLetter(canvas, "E", if (on) ON_LETTER else Palette.MUTED, (top + bottom) / 2)
         }
+    }
+
+    /** The piece in [path]: glowing in [color], or an empty track. */
+    private fun drawPiece(canvas: Canvas, on: Boolean, color: Int, top: Float) {
+        if (!on) {
+            fill.color = Palette.TRACK
+            canvas.drawPath(path, fill)
+            return
+        }
+        glow.color = withAlpha(color, 0.55f * pulse)
+        if (!Palette.isLight) canvas.drawPath(path, glow)
+        fill.color = withAlpha(color, pulse)
+        canvas.drawPath(path, fill)
+        shine.shader = LinearGradient(0f, top, 0f, top + cellHeight / 2, 0x59FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
+        canvas.drawPath(path, shine)
+    }
+
+    /** A letter in the middle of [rect]. */
+    private fun drawLetter(canvas: Canvas, text: String, color: Int, middle: Float) {
+        letter.color = color
+        canvas.drawText(text, rect.centerX(), middle - (letter.ascent() + letter.descent()) / 2, letter)
+    }
+
+    private companion object {
+        val RESERVE = 0xFFFF5A4E.toInt()
+        val ON_LETTER = 0xFF0B0B0B.toInt()
     }
 }
 

@@ -61,8 +61,10 @@ class FuelScreen(host: MainActivity) : Screen(host) {
     private val chart = KmplBarsView(ui.ctx)
     private val chartCard: LinearLayout
     private val barCells = List(FuelBook.MAX_BARS) { number(16f) }
-    // Piece 1 is the E bar, as on the dash: steady while it is just the last bar, in reserve when it blinks.
-    private val segCells = List(FuelBook.MAX_BARS) { GaugeCellView(ui.ctx, isE = it == 0) }
+    // Piece 1 is the E bar, the last bar. The reserve after it, when E blinks on the dash, has its own R piece.
+    private val segCells = List(FuelBook.MAX_BARS) { GaugeCellView(ui.ctx, if (it == 0) "E" else null) }
+    private val reserveCell = GaugeCellView(ui.ctx, "R", warn = true)
+    private val reserveKm = number(16f)
     private val refillList = ui.vstack(0)
     private val refillCard: LinearLayout
     private val empty = ui.text(
@@ -102,9 +104,17 @@ class FuelScreen(host: MainActivity) : Screen(host) {
         // The card gives its children wrap-content height; the chart needs a fixed one.
         chart.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(80))
 
-        // One strip across the card like the dash's fuel gauge: the E bar (bar 1),
-        // then five slanted segments, each lit while the gauge shows that bar.
+        // The reserve on its own, then one strip like the dash's fuel gauge: the E bar
+        // (bar 1) and five slanted segments, each lit while the gauge shows that bar.
         val barsRow = LinearLayout(ui.ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        barsRow.addView(
+            ui.vstack(2, reserveCell, reserveKm.apply { gravity = Gravity.CENTER }),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        barsRow.addView(
+            View(ui.ctx).apply { setBackgroundColor(Palette.BORDER) },
+            LinearLayout.LayoutParams(ui.dp(1), ui.dp(42)).apply { marginStart = ui.dp(6); marginEnd = ui.dp(6) },
+        )
         for (i in 0 until FuelBook.MAX_BARS) {
             val column = ui.vstack(
                 2,
@@ -117,7 +127,7 @@ class FuelScreen(host: MainActivity) : Screen(host) {
             ui.text("km Per Bar", 14f, Palette.TEXT, Ui.Weight.MEDIUM),
             barsRow,
             reserveBanner,
-            ui.text("Learned while the app is connected. \"--\" is still the estimate from the tank size; Reserve starts when E blinks.", 11f, Palette.MUTED),
+            ui.text("Learned while the app is connected. \"--\" is still the estimate from the tank size. R is the reserve, when E blinks on the dash: always an estimate.", 11f, Palette.MUTED),
             gapDp = 10,
         )
         val note = ui.infoNote("How Accurate Is This?") { host.showInfo("How Accurate Is This?", ACCURACY_NOTE) }
@@ -176,7 +186,9 @@ class FuelScreen(host: MainActivity) : Screen(host) {
         chart.set(mileage.perTank.takeLast(8))
         chartCard.visibility = if (spec != null && mileage.perTank.isNotEmpty()) View.VISIBLE else View.GONE
 
-        segCells[0].reserve = FuelBook.reserveLit(bars)
+        reserveCell.lit = FuelBook.reserveLit(bars)
+        reserveKm.text = spec?.let { "~${FuelBook.kmForBar(state, 0, it, mileage.average ?: it.defaultKmpl).toInt()}" } ?: "--"
+        reserveKm.setTextColor(if (FuelBook.reserveLit(bars)) Palette.DANGER else Palette.MUTED)
         // The E bar is blinking on the dash: say so in words under the strip.
         reserveBanner.visibility = if (FuelBook.reserveLit(bars)) View.VISIBLE else View.GONE
         reserveBanner.text = "Bike On Reserve • Refuel Soon" + (range?.let { " about ${it.km} km left" } ?: "")
@@ -439,10 +451,10 @@ class KmplBarsView(ctx: Context) : View(ctx) {
 
 /**
  * One piece of the fuel strip, drawn like the dash's gauge: a slanted segment,
- * or the E bar (bar 1). Filled while [lit]; the E bar also shows red while
- * [reserve], the blinking last bar. An outline otherwise.
+ * or a box with a [letter]: E for the last bar, R for the reserve. Filled while
+ * [lit], an outline otherwise; red when [warn], for the reserve.
  */
-class GaugeCellView(ctx: Context, private val isE: Boolean) : View(ctx) {
+class GaugeCellView(ctx: Context, private val letter: String?, private val warn: Boolean = false) : View(ctx) {
     private val d = ctx.resources.displayMetrics.density
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { pathEffect = CornerPathEffect(3 * d) }
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -466,15 +478,6 @@ class GaugeCellView(ctx: Context, private val isE: Boolean) : View(ctx) {
             }
         }
 
-    /** Only for the E bar: the gauge reads 0 bars, the last bar blinking. */
-    var reserve = false
-        set(v) {
-            if (field != v) {
-                field = v
-                invalidate()
-            }
-        }
-
     /** 24 dp tall unless the parent says otherwise, so it shows inside a wrap-content column. */
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         setMeasuredDimension(getDefaultSize(suggestedMinimumWidth, widthSpec), resolveSize((24 * d).toInt(), heightSpec))
@@ -483,17 +486,15 @@ class GaugeCellView(ctx: Context, private val isE: Boolean) : View(ctx) {
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        val warn = isE && reserve
-        val on = lit || warn
         fill.color = if (warn) Palette.DANGER else Palette.TEXT
-        line.color = if (on) fill.color else Palette.MUTED
+        line.color = if (lit || warn) fill.color else Palette.MUTED
         val m = 4 * d
-        if (isE) {
+        if (letter != null) {
             box.set(m, d / 2, w - m, h - d / 2)
-            if (on) canvas.drawRoundRect(box, 4 * d, 4 * d, fill)
+            if (lit) canvas.drawRoundRect(box, 4 * d, 4 * d, fill)
             canvas.drawRoundRect(box, 4 * d, 4 * d, line)
-            label.color = if (on) Palette.SHEET else Palette.TEXT
-            canvas.drawText("E", w / 2, h / 2 - (label.ascent() + label.descent()) / 2, label)
+            label.color = if (lit) Palette.SHEET else fill.color
+            canvas.drawText(letter, w / 2, h / 2 - (label.ascent() + label.descent()) / 2, label)
             return
         }
         val slant = h * 0.25f
