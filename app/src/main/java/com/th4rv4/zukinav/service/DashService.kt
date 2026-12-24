@@ -305,6 +305,28 @@ class DashService : Service(), ClusterLink.Listener {
         main.postDelayed(connectTimeout, if (background) SLOW_WAIT_MS else CONNECT_TIMEOUT_MS)
     }
 
+    private val reconnect = Runnable { connectIfNeeded() }
+
+    /**
+     * Android sees the bike while the app is between tries: connect now. The
+     * wait for the next try stands still while the phone sleeps, so it could
+     * be a minute away.
+     */
+    fun onBikeSeen() {
+        main.post {
+            if (link.state != ClusterLink.State.DISCONNECTED || instance == null) {
+                AppLog.d("Wake", "Bike seen, the dash link is already running")
+                return@post
+            }
+            AppLog.d("Wake", "Bike seen, connecting now")
+            // The bike is here, so this is no time to give up and sleep.
+            if (isSaving()) lostAt = System.currentTimeMillis()
+            retries = 0
+            main.removeCallbacks(reconnect)
+            connectIfNeeded()
+        }
+    }
+
     /** Zuki Sim is looking for the simulated dash (see [SimHooks.findDash]). */
     private var simSearching = false
 
@@ -372,7 +394,8 @@ class DashService : Service(), ClusterLink.Listener {
                         }
                         retries++
                         if (!isSaving()) AppLog.d("Dash", "Reconnecting in ${delay / 1000} s")
-                        main.postDelayed({ connectIfNeeded() }, delay)
+                        main.removeCallbacks(reconnect)
+                        main.postDelayed(reconnect, delay)
                     }
                 }
                 ClusterLink.State.CONNECTING -> Unit

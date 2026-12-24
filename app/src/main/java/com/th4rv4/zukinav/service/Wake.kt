@@ -194,8 +194,8 @@ class BikePresenceService : CompanionDeviceService() {
             AppLog.d("Wake", "Bike seen, but Auto Connect is off")
             return
         }
-        if (DashService.instance != null) {
-            AppLog.d("Wake", "Bike seen, the dash link is already running")
+        DashService.instance?.let {
+            it.onBikeSeen()
             return
         }
         AppLog.d("Wake", "Bike seen, waking the dash link")

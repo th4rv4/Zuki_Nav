@@ -56,7 +56,7 @@ object TripLog {
         changed()
         val id = recorder.active?.start ?: return
         AppLog.d("Trips", "Bike off · Zuki Nav ${AppLog.version}")
-        RouteRecorder.update(ctx, id, null, keyOn = false, routeOpen = RouteWatch.isOpen(ctx))
+        if (RouteRecorder.recordingId != null) RouteRecorder.update(ctx, id, null, keyOn = false, routeOpen = RouteWatch.isOpen(ctx))
         MotionRecorder.pause()
         RideTemps.flush(ctx)
     }
