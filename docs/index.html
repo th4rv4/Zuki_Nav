@@ -141,6 +141,10 @@ section{padding:72px 0}
 .spot li b{color:var(--text)}
 .spot figure{margin:0;cursor:zoom-in}
 .spot figure img{width:100%;display:block;border-radius:24px;border:1px solid var(--border);box-shadow:0 24px 50px rgba(0,0,0,.45)}
+.recap{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-bottom:18px}
+.recap figure{margin:0;cursor:zoom-in}
+.recap img{width:100%;height:auto;display:block;border-radius:6.3%/3.5%;box-shadow:0 24px 50px rgba(0,0,0,.45)}
+@media(max-width:820px){.recap{grid-template-columns:repeat(2,1fr);gap:12px}}
 .spot-pics{position:relative;max-width:420px;margin:0 auto;padding-bottom:40px}
 .spot-pics .story{width:78%}
 .spot-pics .card-pic{position:absolute;right:0;bottom:0;width:52%}
@@ -329,6 +333,28 @@ footer .row{flex-wrap:wrap;gap:12px}
           </figure>
         </div>
       </div>
+    </div>
+  </section>
+
+  <section id="recap">
+    <div class="wrap">
+      <div class="sh"><span class="cap">Year Recap</span><h2>Your year on two wheels.</h2>
+        <p>Every December, your rides become a set of story slides: total km, best month, biggest ride, and deeper into what your bike and phone recorded. Share any slide, or all of them.</p></div>
+      <div class="recap">
+        <figure class="shot-open" data-src="screens/recap-year.webp" data-cap="Year Recap, Your Year: total km, rides and riding time, with the biggest ride drawn above.">
+          <img src="screens/recap-year.webp" alt="Year Recap, Your Year: total km, rides and riding time, with the biggest ride drawn above" loading="lazy" width="720" height="1280">
+        </figure>
+        <figure class="shot-open" data-src="screens/recap-month.webp" data-cap="Year Recap, Best Month: the best month as a bar chart, the day and time ridden most, and the longest streak.">
+          <img src="screens/recap-month.webp" alt="Year Recap, Best Month: the best month as a bar chart, the day and time ridden most, and the longest streak" loading="lazy" width="720" height="1280">
+        </figure>
+        <figure class="shot-open" data-src="screens/recap-bike.webp" data-cap="Year Recap, You And The Bike: max lean, the hardest corner, brake and launch.">
+          <img src="screens/recap-bike.webp" alt="Year Recap, You And The Bike: max lean, the hardest corner, brake and launch" loading="lazy" width="720" height="1280">
+        </figure>
+        <figure class="shot-open" data-src="screens/recap-summary.webp" data-cap="Year Recap, My 2026: the whole year on one card.">
+          <img src="screens/recap-summary.webp" alt="Year Recap, My 2026: the whole year on one card" loading="lazy" width="720" height="1280">
+        </figure>
+      </div>
+      <p class="small">On the Trips tab from 25 December to 15 January. Only what you recorded gets a slide.</p>
     </div>
   </section>
 
