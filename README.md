@@ -29,6 +29,8 @@ fiddle with your phone while riding.
   alerts on the dash.
 - **Fuel range that learns.** It works out how far each fuel bar really takes
   you, so the range gets better with every tank.
+- **Lean and g-force (Beta).** Lean angle, cornering, hard braking and
+  acceleration, from the phone in your pocket. Off until you turn it on.
 - **Share your ride.** Turn any ride into a route poster for Instagram or
   WhatsApp.
 - **Easy on the battery.** With **Wake On Ignition** the app doesn't run at
@@ -39,7 +41,7 @@ fiddle with your phone while riding.
 
 ## Screenshots
 
-Real screens from a phone connected to a Gixxer SF 250. Every number came from the bike's own dash.
+Real screens from a phone connected to a Gixxer SF 250. The bike's numbers come from its own dash.
 
 <table>
   <tr>
@@ -59,6 +61,9 @@ Real screens from a phone connected to a Gixxer SF 250. Every number came from t
     <td align="center" valign="top"><img src="docs/screens/messages.webp" width="200" alt="Messages"><br><sub><b>Messages</b></sub></td>
     <td align="center" valign="top"><img src="docs/screens/appearance.webp" width="200" alt="Appearance"><br><sub><b>Appearance</b></sub></td>
     <td align="center" valign="top"><img src="docs/screens/backup.webp" width="200" alt="Backup"><br><sub><b>Backup</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center" valign="top"><img src="docs/screens/motion.webp" width="200" alt="Motion"><br><sub><b>Motion (Beta)</b></sub></td>
   </tr>
 </table>
 
@@ -156,6 +161,24 @@ Good to know:
 - **Month Recap**: a shareable card with last month's km, rides and riding time.
 - **Merge With Next Ride** joins two rides into one.
 - **Parked Spot**: where the bike was switched off, with walking directions back.
+
+### Lean & G-Force (Beta)
+
+Turn it on in **Bike, Motion**. The phone can be in your pocket, in a bag or
+on a mount. After each ride you get:
+
+- **Lean**: the most you leaned to the left and to the right.
+- **Cornering**: the g-force from that lean.
+- **Braking** and **Acceleration**: the hardest of the ride, with the speeds
+  and how long it took.
+
+With **Record Route** on too, they show on the trip's map. It needs location
+allowed all the time, and keeps the phone awake while the bike is on.
+
+<p align="center"><img src="docs/screens/how-motion-works.webp" width="420" alt="How Zuki Nav measures your ride: the phone, GPS and the bike's dash feed two questions. Lean is the average of what your speed and turning need and the sideways push the phone felt. A hard brake or launch needs both a hard push and a real speed change. Potholes, GPS jumps and leg movements are ignored."></p>
+
+It's still being fine-tuned and has only been tested on the author's phone and
+bike, so take the numbers as a guide.
 
 ## How the app behaves
 
