@@ -191,12 +191,13 @@ you.
 The dash looks the same to the app in both cases, so it goes by whether the
 bike was moving:
 
-- **It was moving** (even at a crawl in traffic): the dash dropped out. Your
+- **It was moving** (10 km/h or more): the dash dropped out. Your
   ride carries on and the trip stays in one piece. The app retries every
   2 seconds for the first minute, then as usual. If the dash isn't back
   within 5 minutes, it counts as the bike switched off where it dropped.
-- **It was standing still:** the app waits up to a minute and watches your
-  phone's location. If you haven't ridden off, the bike is off: your parked
+- **It was standing still or rolling to a stop:** the app waits up to a minute
+  and watches your phone's location. If you ride on, it was a dropout after
+  all. If you haven't ridden off, the bike is off: your parked
   spot is saved and alerts wait for the next ride. The ride itself follows
   the rules in "When a ride ends" above, so switching on again soon
   carries on the same ride.

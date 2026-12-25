@@ -27,9 +27,21 @@ class DropJudgeTest {
         assertEquals(DropJudge.Verdict.DASH_LOST, DropJudge(0, lastDashKmh = 42).verdict)
     }
 
-    @Test fun dashSaidCreepingWhenItDropped() {
-        // Crawling in traffic still counts as moving: nobody switches off while rolling.
-        assertEquals(DropJudge.Verdict.DASH_LOST, DropJudge(0, lastDashKmh = 3).verdict)
+    @Test fun switchedOffWhileRollingToAStop() {
+        // The last reading said 1 to 4 km/h: GPS decides, not that reading.
+        for (kmh in 1..5) {
+            val j = DropJudge(0, lastDashKmh = kmh)
+            j.setDropPoint(lat, lng)
+            assertEquals(DropJudge.Verdict.WAITING, j.onFix(2_000, lat, lng, 2f))
+            assertEquals(DropJudge.Verdict.BIKE_OFF, j.onTime(60_000))
+        }
+    }
+
+    @Test fun droppedWhileCrawlingInTraffic() {
+        // Rides on after the drop: a dropout after all.
+        val j = DropJudge(0, lastDashKmh = 4)
+        assertEquals(DropJudge.Verdict.WAITING, j.onFix(2_000, lat, lng, 18f))
+        assertEquals(DropJudge.Verdict.DASH_LOST, j.onFix(4_000, lat + 0.0001, lng, 24f))
     }
 
     @Test fun dashSaidStoppedWhenItDropped() {

@@ -4,7 +4,7 @@ package com.th4rv4.zukinav.trips
  * The dash went quiet: was the bike switched off, or did the dash drop out
  * while riding? The dash says the same in both cases, so this goes by what
  * happens around it:
- *  - the dash's last speed, if it was moving at all: nobody switches off while rolling;
+ *  - the dash's last speed, if it was riding along: nobody switches off at that speed;
  *  - the phone's GPS in the next minute: riding speed on two fixes in a row,
  *    or [AWAY_M] from where the dash dropped, is still riding;
  *  - otherwise, still or walking for [DECIDE_MS]: the bike is off.
@@ -93,8 +93,12 @@ class DropJudge(
          */
         const val FRESH_READING_MS = 30_000L
 
-        /** The dash's last speed at or above this: still moving, so the dash dropped out and the bike wasn't switched off. */
-        const val MOVING_DASH_KMH = 1
+        /**
+         * The dash's last speed at or above this: riding, so the dash dropped out
+         * and the bike wasn't switched off. Slower than this says little: it is up
+         * to 5 s old, and riders switch off while rolling to a stop.
+         */
+        const val MOVING_DASH_KMH = 10
 
         /** GPS speed at or above this on two fixes in a row: riding, not walking. */
         const val RIDING_GPS_KMH = 15f
