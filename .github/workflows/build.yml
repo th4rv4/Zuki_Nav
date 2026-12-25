@@ -58,7 +58,11 @@ jobs:
         run: |
           chmod +x gradlew
           mkdir -p dist
-          VERSION_ARGS="-PappVersionName=${{ steps.version.outputs.name }} -PappVersionCode=${{ github.run_number }}"
+          # Android refuses an update whose version code is lower than the
+          # installed one. Test builds made by hand use codes below 1000, so
+          # releases start above that.
+          VERSION_CODE=$((1000 + ${{ github.run_number }}))
+          VERSION_ARGS="-PappVersionName=${{ steps.version.outputs.name }} -PappVersionCode=$VERSION_CODE"
           if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
             echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
             export RELEASE_STORE_FILE="$RUNNER_TEMP/release.jks"
