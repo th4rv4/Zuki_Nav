@@ -102,6 +102,20 @@ class PushFrameTest {
         assertNull(c)
     }
 
+    @Test fun aLongFirmBrakeCountsJustUnderTheMark() {
+        fun brake(g: Double, ms: Int): HardEvents.Candidate? {
+            val e = HardEvents()
+            var c: HardEvents.Candidate? = null
+            for (at in 0..5_000L step 20) c = e.add(at, if (at in 500..500 + ms) -g else 0.0) ?: c
+            return c
+        }
+        // 80 to 20 km/h in one go, held at 0.38 g.
+        assertEquals(HardEvents.Kind.BRAKING, brake(0.38, 3_000)?.kind)
+        // Let go sooner, or squeezed softer, it's an ordinary slowdown.
+        assertNull(brake(0.38, 1_000))
+        assertNull(brake(0.31, 3_000))
+    }
+
     @Test fun phoneHandlingAtAStopIsIgnored() {
         val c = HardEvents.Candidate(HardEvents.Kind.ACCELERATION, 0, 700, 0.8, 3.0)
         assertFalse(HardEvents.speedAgrees(c, 0.0, 2.0))

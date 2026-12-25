@@ -243,7 +243,7 @@ class PushFrame {
 
 /**
  * Hard braking and hard acceleration. The push along the road has to stay past
- * the mark for a moment, and the speed has to really change: a pothole or
+ * the mark for a moment (or, for braking, just under it for longer), and the speed has to really change: a pothole or
  * a leg swing pushes the phone but takes no speed off the bike.
  */
 class HardEvents {
@@ -263,6 +263,7 @@ class HardEvents {
     private var change = 0.0
     private var overSince = 0L
     private var held = false
+    private var longMs = 0.0
 
     /** Feeds the push along the road in g (braking negative); returns a finished candidate, if any. */
     fun add(at: Long, longG: Double): Candidate? {
@@ -275,7 +276,7 @@ class HardEvents {
         var done: Candidate? = null
         if (now != side) {
             if (side != 0 && held) done = Candidate(if (side < 0) Kind.BRAKING else Kind.ACCELERATION, startAt, lastAt, peak, change)
-            side = now; startAt = at; peak = 0.0; change = 0.0; overSince = 0; held = false
+            side = now; startAt = at; peak = 0.0; change = 0.0; overSince = 0; held = false; longMs = 0.0
         }
         lastAt = at
         if (now == 0) return done
@@ -285,14 +286,20 @@ class HardEvents {
         if (g >= if (now < 0) BRAKE_G else ACCEL_G) overSince = if (overSince == 0L) at else overSince
         // Dipping under the mark for a moment is fine as long as the push isn't let go.
         if (overSince != 0L && at - overSince >= MIN_MS) held = true
+        // A long firm squeeze is hard braking too, even if it stays just under the mark.
+        if (now < 0 && g >= LONG_BRAKE_G) longMs += dtS * 1000
+        if (longMs >= LONG_BRAKE_MS) held = true
         return done
     }
 
-    fun reset() { side = 0; held = false; overSince = 0 }
+    fun reset() { side = 0; held = false; overSince = 0; longMs = 0.0 }
 
     companion object {
         const val BRAKE_G = 0.40
         const val ACCEL_G = 0.30
+        /** Braking a little softer than [BRAKE_G] counts once it has been held this long, e.g. 80 to 20 km/h in one go. */
+        const val LONG_BRAKE_G = 0.34
+        const val LONG_BRAKE_MS = 1_500.0
         /** A push lasts from, and until, this share of the mark. */
         const val RELEASE = 0.6
         /** Short, because the speed check is what weeds out bumps: a brake for a pothole can be this quick. */
