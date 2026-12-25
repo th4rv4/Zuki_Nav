@@ -153,7 +153,7 @@ class MainActivity : Activity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun styleSystemBars(light: Boolean) {
+    fun styleSystemBars(light: Boolean, window: android.view.Window = this.window) {
         window.decorView.setBackgroundColor(Palette.BG)
         window.statusBarColor = Palette.BG
         window.navigationBarColor = Palette.BG

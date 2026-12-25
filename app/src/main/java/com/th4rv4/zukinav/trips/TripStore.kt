@@ -16,7 +16,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 /** Saved trips, kept in a JSON file in the app's private storage. */
 object TripStore {
 
-    /** Unsaved (not starred) trips beyond this many are dropped, oldest first. */
+    /** Trips beyond this many are dropped, oldest first, unless they're starred or from this year (see [YearRecap.keepSince]). */
     private const val MAX_RECENT = 300
 
     private val lock = Any()
@@ -34,12 +34,16 @@ object TripStore {
         list.removeAll { it.id == trip.id }
         list.add(0, trip)
         list.sortByDescending { it.start }
+        // Raw readings are large, so they still stop at the newest rides.
+        val newest = list.take(MAX_RECENT).map { it.id }.toSet()
+        val yearStart = YearRecap.keepSince(java.time.LocalDate.now())
+            .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         var recent = 0
-        list.removeAll { !it.starred && ++recent > MAX_RECENT }
+        list.removeAll { !it.starred && ++recent > MAX_RECENT && it.start < yearStart }
         RouteStore.prune(ctx, list.map { it.id }.toSet(), RouteRecorder.recordingId)
         RideTemps.prune(ctx, list.map { it.id }.toSet())
         MotionStore.prune(ctx, list.map { it.id }.toSet(), MotionRecorder.recordingId)
-        MotionRawStore.prune(ctx, list.map { it.id }.toSet(), MotionRecorder.recordingId)
+        MotionRawStore.prune(ctx, newest, MotionRecorder.recordingId)
     }
 
     fun update(ctx: Context, trip: Trip) = change(ctx) { list ->

@@ -201,11 +201,11 @@ object ShareImage {
     }
 
     /** Writes the PNG for sharing and returns its content:// address. */
-    fun forSharing(ctx: Context, bmp: Bitmap): Uri? = try {
+    fun forSharing(ctx: Context, bmp: Bitmap, name: String = FILE_NAME): Uri? = try {
         val dir = File(ctx.cacheDir, "share").apply { mkdirs() }
-        val f = File(dir, FILE_NAME)
+        val f = File(dir, name)
         f.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        Uri.parse("content://${ShareFileProvider.authority(ctx)}/$FILE_NAME")
+        Uri.parse("content://${ShareFileProvider.authority(ctx)}/$name")
     } catch (e: Exception) {
         AppLog.d("Share", "Could not write the image: $e")
         null
@@ -220,6 +220,16 @@ object ShareImage {
         }
         ctx.startActivity(Intent.createChooser(send, "Share ride").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         return true
+    }
+
+    /** Several images at once, each already written by [forSharing]. */
+    fun shareAll(ctx: Context, uris: List<Uri>) {
+        val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "image/png"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        ctx.startActivity(Intent.createChooser(send, "Share recap").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
     }
 
     /** Saves to Pictures/Zuki Nav in the Gallery. */

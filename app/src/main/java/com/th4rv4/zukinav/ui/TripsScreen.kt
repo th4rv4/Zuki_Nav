@@ -12,6 +12,7 @@ import com.th4rv4.zukinav.trips.TripFormat
 import com.th4rv4.zukinav.trips.RouteStore
 import com.th4rv4.zukinav.trips.TripLog
 import com.th4rv4.zukinav.trips.TripStore
+import com.th4rv4.zukinav.trips.YearRecap
 import com.th4rv4.zukinav.util.Places
 import java.util.Locale
 
@@ -27,24 +28,35 @@ class TripsScreen(host: MainActivity) : Screen(host) {
     private val recapTitle = ui.text("", 15f, Palette.TEXT, Ui.Weight.MEDIUM)
     private val recapSub = ui.text("", 12f, Palette.MUTED)
     private var recap: com.th4rv4.zukinav.trips.MonthRecap? = null
-    private val recapCard: LinearLayout = LinearLayout(ui.ctx).apply {
+    private val recapCard: LinearLayout = offerCard(recapTitle, recapSub, "Share", { recap?.let { RecapSheet(host, it).show() } }) {
+        prefs.recapDismissed = recap?.month?.toString()
+    }
+    private val yearTitle = ui.text("", 15f, Palette.TEXT, Ui.Weight.MEDIUM)
+    private val yearSub = ui.text("", 12f, Palette.MUTED)
+    private var year: Int? = null
+    private val yearCard: LinearLayout = offerCard(yearTitle, yearSub, "Open", { year?.let { YearRecapView.show(host, it) } }) {
+        prefs.yearRecapDismissed = year ?: 0
+    }
+
+    /** A recap on offer at the top of the tab: tap to open, ✕ to hide it. */
+    private fun offerCard(title: View, sub: View, action: String, open: () -> Unit, hide: () -> Unit): LinearLayout = LinearLayout(ui.ctx).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         background = ui.pressable(Palette.SURFACE, 20, Palette.BORDER)
         setPadding(ui.dp(14), ui.dp(12), ui.dp(8), ui.dp(12))
         isClickable = true
         isFocusable = true
-        setOnClickListener { recap?.let { RecapSheet(host, it).show() } }
+        setOnClickListener { open() }
         addView(ui.iconTile(R.drawable.ic_sec_route, 40, 20, Palette.ACCENT_SOFT, Palette.ACCENT_BG, 12),
             LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)).apply { marginEnd = ui.dp(12) })
-        addView(ui.vstack(2, recapTitle, recapSub), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        addView(ui.text("Share", 13f, Palette.ACCENT_SOFT, Ui.Weight.MEDIUM))
+        addView(ui.vstack(2, title, sub), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(ui.text(action, 13f, Palette.ACCENT_SOFT, Ui.Weight.MEDIUM))
         addView(ui.text("✕", 15f, Palette.MUTED).apply {
             setPadding(ui.dp(12), ui.dp(8), ui.dp(8), ui.dp(8))
             contentDescription = "Hide this recap"
             isClickable = true
             setOnClickListener {
-                prefs.recapDismissed = recap?.month?.toString()
+                hide()
                 render()
             }
         })
@@ -79,6 +91,7 @@ class TripsScreen(host: MainActivity) : Screen(host) {
         )
         view = host.page(
             ui.title("Trips").apply { setPadding(ui.dp(4), 0, 0, 0) },
+            yearCard,
             recapCard,
             monthCard,
             ui.segmented(listOf("All", "Starred"), 0, fill = true) { starredOnly = it == 1; render() },
@@ -171,11 +184,18 @@ class TripsScreen(host: MainActivity) : Screen(host) {
             recapSub.text = RecapImage.value(r, "km") + " · " + r.rides + if (r.rides == 1) " ride" else " rides"
         }
 
+        // The year's recap, from 25 December to 15 January.
+        year = YearRecap.offered()?.takeIf { it != prefs.yearRecapDismissed }
+        val yearTrips = year?.let { YearRecap.tripsOf(all, it) }.orEmpty()
+        yearCard.visibility = if (yearTrips.isEmpty()) View.GONE else View.VISIBLE
+        yearTitle.text = "Your $year Recap"
+        yearSub.text = TripFormat.distance(yearTrips.sumOf { it.distanceKm }) + " · " + yearTrips.size + if (yearTrips.size == 1) " ride" else " rides"
+
         val shown = if (starredOnly) all.filter { it.starred } else all
         buildList(shown)
         empty.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
         empty.text = when {
-            starredOnly && all.isNotEmpty() -> "No starred trips. Star a trip to keep it; older trips are removed after 300 rides."
+            starredOnly && all.isNotEmpty() -> "No starred trips. Star a trip to keep it for good. This year's trips always stay; older ones go after 300 rides."
             !prefs.recordTrips -> "Trip recording is off. Turn on Record Trips in Settings."
             else -> "No trips yet. Rides are saved when the dash is connected, from ignition on to ignition off."
         }

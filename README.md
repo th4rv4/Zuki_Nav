@@ -159,6 +159,11 @@ Good to know:
   line colour, and which stats to show. Then **Share** to Instagram or
   WhatsApp, or **Save** it to your gallery.
 - **Month Recap**: a shareable card with last month's km, rides and riding time.
+- **Year Recap**: your year as a set of story slides, from 25 December to
+  15 January. It starts with your total km and best month and goes deeper:
+  your biggest ride, your routes as doodles, engine and fuel, lean and
+  g-force. Only what you recorded gets a slide. Share or save any of them, on
+  a transparent, dark or light background.
 - **Merge With Next Ride** joins two rides into one.
 - **Parked Spot**: where the bike was switched off, with walking directions back.
 

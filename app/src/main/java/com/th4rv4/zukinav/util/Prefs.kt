@@ -317,6 +317,16 @@ class Prefs(context: Context) {
         get() = sp.getString(K_RECAP_DISMISSED, null)
         set(v) = sp.edit().putString(K_RECAP_DISMISSED, v).apply()
 
+    /** The year whose recap card was closed on the Trips tab; 0 for none. */
+    var yearRecapDismissed: Int
+        get() = sp.getInt(K_YEAR_DISMISSED, 0)
+        set(v) = sp.edit().putInt(K_YEAR_DISMISSED, v).apply()
+
+    /** Year Recap's background, one of ShareImage.BG_...; dark to start with. */
+    var yearBackground: Int
+        get() = sp.getInt(K_YEAR_BG, 1)
+        set(v) = sp.edit().putInt(K_YEAR_BG, v).apply()
+
     /** Where the bike was parked: "lat;lng;time;place", or null. */
     var parkedSpot: String?
         get() = sp.getString(K_PARKED, null)
@@ -462,6 +472,8 @@ class Prefs(context: Context) {
         private const val K_AUTO_REPLY = "auto_reply"
         private const val K_PARKED = "parked_spot"
         private const val K_RECAP_DISMISSED = "recap_dismissed"
+        private const val K_YEAR_DISMISSED = "year_recap_dismissed"
+        private const val K_YEAR_BG = "year_recap_background"
         private const val K_AUTO_REPLY_TEXT = "auto_reply_text"
         private const val K_AUTO_REPLY_CONTACTS = "auto_reply_contacts_only"
         private const val K_AUTO_REPLY_EVERY = "auto_reply_every_min"
