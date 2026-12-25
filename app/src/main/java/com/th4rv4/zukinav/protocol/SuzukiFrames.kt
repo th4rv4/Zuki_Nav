@@ -91,7 +91,7 @@ object SuzukiFrames {
      *   [3]      0xFF
      *   [4..7]   distance to the turn, 4 ASCII chars
      *   [8]      its unit, 'K' or 'M'
-     *   [9..14]  ETA, 6 ASCII chars ("0742PM", or "001942" in 24-hour mode)
+     *   [9..14]  ETA, 6 ASCII chars ("0742PM"), see [etaField]
      *   [15..17] 0xFF
      *   [18..21] remaining trip distance, 4 ASCII chars
      *   [22]     its unit
@@ -166,18 +166,14 @@ object SuzukiFrames {
     }
 
     /**
-     * ETA field. In 12-hour mode the Suzuki app sends "hhmma" ("0742PM"). In
-     * 24-hour mode it strips the colon from "HH:mm" and left-pads to six
-     * characters ("001942"), which is reproduced here as-is.
+     * ETA field, "hhmma" ("0742PM"). Always 12-hour, like the dash's own
+     * clock: the Suzuki app sends "001942" on a 24-hour phone, but a rider
+     * with one saw a garbled ETA.
      */
-    fun etaField(time: LocalTime?, use24h: Boolean): String {
+    fun etaField(time: LocalTime?): String {
         if (time == null) return "000000"
-        return if (use24h) {
-            "%02d%02d".format(time.hour, time.minute).padStart(6, '0')
-        } else {
-            val h12 = (time.hour % 12).let { if (it == 0) 12 else it }
-            "%02d%02d%s".format(h12, time.minute, if (time.hour < 12) "AM" else "PM")
-        }
+        val h12 = (time.hour % 12).let { if (it == 0) 12 else it }
+        return "%02d%02d%s".format(h12, time.minute, if (time.hour < 12) "AM" else "PM")
     }
 
     /**

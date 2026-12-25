@@ -49,7 +49,7 @@ use `255 - sum` instead (`SuzukiApplication.a()`, flag `k0.g` set in
 [3]      0xFF
 [4..7]   distance to the turn, 4 ASCII chars
 [8]      'M' metres / 'K' kilometres
-[9..14]  ETA, 6 ASCII chars: "0742PM" (12 h) or "001942" (24 h)
+[9..14]  ETA, 6 ASCII chars: "0742PM" (the Suzuki app sends "001942" on a 24 h phone; Zuki Nav never does)
 [15..17] 0xFF
 [18..21] remaining distance, 4 ASCII chars
 [22]     'M' / 'K'

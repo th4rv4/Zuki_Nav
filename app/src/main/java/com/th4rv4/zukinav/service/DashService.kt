@@ -19,7 +19,6 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
-import android.text.format.DateFormat
 import com.th4rv4.zukinav.R
 import com.th4rv4.zukinav.alerts.Alert
 import com.th4rv4.zukinav.alerts.ParkedAlerts
@@ -937,7 +936,7 @@ class DashService : Service(), ClusterLink.Listener {
         SuzukiFrames.navigation(
             iconId = model.adjustIcon((nav.icon ?: ClusterIcon.STRAIGHT).id),
             toTurn = nav.metersToTurn?.let { DashDistance.fromMeters(it, roundDownTo10 = true) } ?: DashDistance.ZERO,
-            eta = SuzukiFrames.etaField(nav.eta, DateFormat.is24HourFormat(this)),
+            eta = SuzukiFrames.etaField(nav.eta),
             remaining = nav.remainingMeters?.let { DashDistance.fromMeters(it) } ?: DashDistance.ZERO,
             status = nav.status,
             mode = model.checksum,
@@ -949,7 +948,7 @@ class DashService : Service(), ClusterLink.Listener {
         SuzukiFrames.navigation(
             iconId = iconId,
             toTurn = DashDistance.fromMeters(350.0, roundDownTo10 = true),
-            eta = SuzukiFrames.etaField(LocalTime.now().plusMinutes(12), DateFormat.is24HourFormat(this)),
+            eta = SuzukiFrames.etaField(LocalTime.now().plusMinutes(12)),
             remaining = DashDistance.fromMeters(12_300.0),
             mode = model.checksum,
             etaLeadingSpace = model.etaLeadingSpace,
@@ -1277,7 +1276,7 @@ class DashService : Service(), ClusterLink.Listener {
                     SuzukiFrames.navigation(
                         iconId = iconId,
                         toTurn = DashDistance.fromMeters(350.0, roundDownTo10 = true),
-                        eta = SuzukiFrames.etaField(LocalTime.now().plusMinutes(12), DateFormat.is24HourFormat(s)),
+                        eta = SuzukiFrames.etaField(LocalTime.now().plusMinutes(12)),
                         remaining = DashDistance.fromMeters(12_300.0),
                         status = status,
                         mode = m.checksum,

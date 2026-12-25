@@ -15,7 +15,7 @@ class SuzukiFramesTest {
         val f = SuzukiFrames.navigation(
             iconId = ClusterIcon.TURN_RIGHT.id,
             toTurn = DashDistance.fromMeters(356.0, roundDownTo10 = true),
-            eta = SuzukiFrames.etaField(LocalTime.of(19, 42), use24h = false),
+            eta = SuzukiFrames.etaField(LocalTime.of(19, 42)),
             remaining = DashDistance.fromMeters(12_345.0),
         )
         assertEquals(
@@ -68,9 +68,9 @@ class SuzukiFramesTest {
     }
 
     @Test fun eta() {
-        assertEquals("0742PM", SuzukiFrames.etaField(LocalTime.of(19, 42), false))
-        assertEquals("1205AM", SuzukiFrames.etaField(LocalTime.of(0, 5), false))
-        assertEquals("001942", SuzukiFrames.etaField(LocalTime.of(19, 42), true))
+        assertEquals("0742PM", SuzukiFrames.etaField(LocalTime.of(19, 42)))
+        assertEquals("1205AM", SuzukiFrames.etaField(LocalTime.of(0, 5)))
+        assertEquals("1200PM", SuzukiFrames.etaField(LocalTime.of(12, 0)))
     }
 
     @Test fun aSeriesStatusFrame() {
