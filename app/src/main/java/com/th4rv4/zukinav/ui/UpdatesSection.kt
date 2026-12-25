@@ -74,12 +74,18 @@ class UpdatesSection(private val host: MainActivity) {
             is State.Installing -> {
                 card.addView(ui.text("Installing v${s.release.version}", 16f, Palette.TEXT, Ui.Weight.MEDIUM))
                 card.addView(ui.text("Confirm the update in Android's prompt. The app restarts on the new version.", 13f, Palette.MUTED))
+                card.addView(ui.button("Show The Prompt Again", Ui.Btn.SECONDARY, 44) {
+                    val prompt = Updater.prompt
+                    if (prompt == null) host.toast("Android is still getting the update ready")
+                    else try { host.startActivity(prompt) } catch (_: Exception) { host.toast("Android didn't show it. Close Zuki Nav and try again.") }
+                })
             }
             is State.Failed -> {
                 card.addView(ui.text(s.message, 14f, Palette.DANGER))
                 card.addView(ui.button("Try Again", Ui.Btn.SECONDARY, 44) {
                     if (s.release != null) install(s.release) else Updater.check(installed)
                 })
+                s.release?.let { r -> card.addView(ui.button("View On GitHub", Ui.Btn.SECONDARY, 44) { host.openUrl(r.pageUrl) }) }
             }
             else -> Unit
         }

@@ -58,6 +58,10 @@ object Updater {
         listeners.forEach { it(s) }
     }
 
+    /** Android's own "Update this app?" prompt while one is waiting for an answer. */
+    @Volatile var prompt: Intent? = null
+        internal set
+
     val busy: Boolean
         get() = state is State.Checking || state is State.Downloading || state is State.Installing
 
@@ -97,6 +101,7 @@ object Updater {
     fun install(ctx: Context, release: Release) {
         if (busy) return
         val app = ctx.applicationContext
+        prompt = null
         set(State.Downloading(release, 0, release.apkSize))
         Thread {
             val installer = app.packageManager.packageInstaller
@@ -148,14 +153,9 @@ object Updater {
     /** Called by [InstallReceiver] when Android reports how the install went. */
     internal fun finished(ok: Boolean, message: String?) {
         val release = (state as? State.Installing)?.release
-        if (ok) {
-            set(State.Idle) // The app restarts on the new version.
-        } else {
-            set(
-                if (release != null) State.Available(release)
-                else State.Failed(message ?: "Install cancelled."),
-            )
-        }
+        prompt = null
+        // On success the app restarts on the new version.
+        set(if (ok) State.Idle else State.Failed(message ?: "The update wasn't installed.", release))
     }
 
     private fun fetchLatest(): Release {
