@@ -123,6 +123,7 @@ class MotionScreen(host: MainActivity) : Screen(host) {
 
         view = host.page(
             host.bikeHeader(MainActivity.BIKE_MOTION),
+            betaRow(),
             offNote,
             noTripsNote,
             emptyNote,
@@ -135,14 +136,29 @@ class MotionScreen(host: MainActivity) : Screen(host) {
                 host.showInfo(
                     "Lean & G-Force",
                     "Lean comes from how fast the bike turns and how fast it goes, the same physics that sets how far a bike has to lean in a corner. " +
+                        "That's averaged with the sideways push the phone feels, so a twist in the seat doesn't count as lean. " +
                         "Turning is measured around the real-world vertical, so the phone can sit any way in a pocket, a bag or on a mount.\n\n" +
                         "Nothing is worked out below 15 km/h or while GPS is weak. Head checks and body movement are left out when they don't match the turn GPS saw, " +
-                        "and braking or acceleration only counts when GPS saw the speed really change. Braking counts from 0.40 g, or 0.34 g if you hold it for a second and a half, and acceleration from 0.30 g.\n\n" +
+                        "and braking or acceleration only counts when the phone felt the push and GPS or the dash saw the speed really change. Braking counts from 0.40 g, or 0.34 g if you hold it for a second and a half, and acceleration from 0.30 g.\n\n" +
                         "It's the lean the physics needs, not a measurement of the bike itself: tyre width and hanging off can make the real angle differ by a few degrees. " +
                         "It's the same from ride to ride, so your own rides compare fairly.\n\n" +
                         "Lateral g is worked out from the lean (the tangent of the angle), so it's the same estimate shown another way, not a second measurement.",
                 )
             },
+        )
+    }
+
+    /** BETA, with a word on what that means here. */
+    private fun betaRow() = LinearLayout(ui.ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(ui.dp(4), 0, ui.dp(4), 0)
+        addView(ui.pill("BETA", Palette.ACCENT_SOFT, Palette.ACCENT_BG), LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { marginEnd = ui.dp(10) })
+        addView(
+            ui.text("Still being fine-tuned, so take the numbers as a guide.", 13f, Palette.MUTED),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
     }
 
