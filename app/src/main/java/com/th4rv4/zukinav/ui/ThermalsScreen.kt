@@ -33,7 +33,8 @@ class ThermalsScreen(host: MainActivity) : Screen(host) {
     private val maxText = number()
     private val avgText = number()
     private val hotText = number()
-    private val tripBars = TripHeatBarsView(ui.ctx)
+    private val barsScroller = TripBarsScroller(ui.ctx, "Highest engine temperature")
+    private val tripBars = barsScroller.bars
     private val tripsCard: LinearLayout
     private var barTrips: List<Trip> = emptyList()
     /** A bar the rider tapped: the page shows that trip until it's tapped again or the tab is left. */
@@ -84,7 +85,7 @@ class ThermalsScreen(host: MainActivity) : Screen(host) {
                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(ui.text("Max engine temp", 11f, Palette.MUTED))
             },
-            tripBars,
+            barsScroller,
             LinearLayout(ui.ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -93,7 +94,7 @@ class ThermalsScreen(host: MainActivity) : Screen(host) {
             },
             gapDp = 10,
         )
-        tripBars.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(80))
+        barsScroller.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(80))
         tripBars.onPick = { i ->
             barTrips.getOrNull(i)?.let { t -> picked = if (picked?.id == t.id) null else t }
             render()
@@ -119,9 +120,11 @@ class ThermalsScreen(host: MainActivity) : Screen(host) {
 
     override fun onShow() {
         // A picked trip stays when coming back from it, and clears otherwise.
-        if (!host.cameBackFromTrip()) picked = null
+        val back = host.cameBackFromTrip()
+        if (!back) picked = null
         Thermals.addListener(changed)
         render()
+        if (!back) barsScroller.toNewest()
     }
 
     override fun onHide() {
@@ -134,7 +137,7 @@ class ThermalsScreen(host: MainActivity) : Screen(host) {
         val known = live ?: prefs.lastBike?.engineTempC
         noReading.visibility = if (known == null && s.lastTempC == null) View.VISIBLE else View.GONE
 
-        barTrips = TripStore.all(host).filter { it.maxEngineC != null }.take(8).reversed()
+        barTrips = TripStore.all(host).filter { it.maxEngineC != null }.reversed()
         tripsCard.visibility = if (barTrips.isEmpty()) View.GONE else View.VISIBLE
         tripBars.set(barTrips.map { it.maxEngineC!! }) { colorFor(EngineState.of(it, prefs.engineWarmC, prefs.engineHotC)) }
 

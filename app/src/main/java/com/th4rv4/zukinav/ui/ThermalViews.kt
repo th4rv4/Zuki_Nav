@@ -278,8 +278,47 @@ class TempGraphView(ctx: Context) : View(ctx) {
     }
 }
 
-/** One bar per recent trip: its highest engine temperature. Tapping a bar calls [onPick] with its index. */
-class TripHeatBarsView(ctx: Context) : View(ctx) {
+/**
+ * [TripHeatBarsView] that swipes sideways to older rides. It opens on the
+ * newest ones, at the right, and keeps its place when rides are added at
+ * either end.
+ */
+class TripBarsScroller(ctx: Context, what: String, suffix: String = "") : android.widget.HorizontalScrollView(ctx) {
+    val bars = TripHeatBarsView(ctx, what, suffix)
+    private var laidOut = 0
+
+    init {
+        isHorizontalScrollBarEnabled = false
+        overScrollMode = OVER_SCROLL_NEVER
+        // The bars fade out on a side that has more of them.
+        isHorizontalFadingEdgeEnabled = true
+        setFadingEdgeLength((20 * ctx.resources.displayMetrics.density).toInt())
+        addView(bars, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+    }
+
+    fun toNewest() { post { scrollTo(bars.width, 0) } }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        bars.viewport = MeasureSpec.getSize(widthMeasureSpec)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        if (bars.width != laidOut) {
+            val x = scrollX + bars.width - laidOut
+            laidOut = bars.width
+            scrollTo(x, 0)
+        }
+    }
+}
+
+/**
+ * One bar per ride, oldest first: its highest engine temperature, or [what]
+ * else is shown. Tapping a bar calls [onPick] with its index. [suffix] goes
+ * after each bar's number, e.g. "°".
+ */
+class TripHeatBarsView(ctx: Context, private val what: String, private val suffix: String) : View(ctx) {
     private val d = ctx.resources.displayMetrics.density
     private val bar = Paint(Paint.ANTI_ALIAS_FLAG)
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -291,23 +330,32 @@ class TripHeatBarsView(ctx: Context) : View(ctx) {
     private var values: List<Int> = emptyList()
     private var colorOf: (Int) -> Int = { Palette.ACCENT_MID }
     var onPick: ((Int) -> Unit)? = null
-    /** After each bar's number, e.g. "°". */
-    var suffix = ""
+    /** The width on screen; the bars run wider than this once there are more than fit. */
+    var viewport = 0
+        set(v) { if (field != v) { field = v; requestLayout() } }
     /** The bar whose trip the page is showing: outlined, the rest dimmed. Null: none picked. */
     var selected: Int? = null
         set(v) { field = v; invalidate() }
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
     fun set(v: List<Int>, color: (Int) -> Int) {
+        if (v.size != values.size) requestLayout()
         values = v
         colorOf = color
-        contentDescription = "Highest engine temperature of recent trips: " + v.joinToString { "$it degrees" }
+        contentDescription = "$what, last rides: " + v.takeLast(FIT).joinToString { "$it degrees" }
         invalidate()
     }
 
+    /** Up to [FIT] bars share the width. With more, half of the next one shows, so it's clear there are older rides. */
     private fun barWidth(): Float {
         val gap = 8 * d
-        return (width - gap * (values.size - 1)) / values.size.coerceAtLeast(1)
+        return if (values.size <= FIT) (viewport - gap * (values.size - 1)) / values.size.coerceAtLeast(1)
+        else (viewport - gap * FIT) / (FIT + 0.5f)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val all = values.size * (barWidth() + 8 * d) - 8 * d
+        setMeasuredDimension(maxOf(viewport, all.toInt()), getDefaultSize(suggestedMinimumHeight, heightMeasureSpec))
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -352,4 +400,9 @@ class TripHeatBarsView(ctx: Context) : View(ctx) {
     }
 
     override fun performClick(): Boolean = super.performClick()
+
+    companion object {
+        /** How many bars fit on screen at once. */
+        const val FIT = 8
+    }
 }

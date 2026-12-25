@@ -30,7 +30,8 @@ class MotionScreen(host: MainActivity) : Screen(host) {
     private val cornerCard = StatCard(R.drawable.ic_corner, Palette.WARN, "Cornering")
     private val brakeCard = StatCard(R.drawable.ic_brake, Palette.DANGER, "Braking")
     private val accelCard = StatCard(R.drawable.ic_launch, Palette.OK, "Acceleration")
-    private val bars = TripHeatBarsView(ui.ctx).apply { suffix = "°" }
+    private val barsScroller = TripBarsScroller(ui.ctx, "Max lean", "°")
+    private val bars = barsScroller.bars
     private var barTrips: List<Trip> = emptyList()
     private val health = ui.vstack(8)
     /** Lean and Cornering on top, Braking and Acceleration under them. */
@@ -100,11 +101,11 @@ class MotionScreen(host: MainActivity) : Screen(host) {
 
         barsCard = ui.card(
             ui.text("Recent Rides", 15f, Palette.TEXT, Ui.Weight.MEDIUM),
-            bars,
+            barsScroller,
             pickRow,
             gapDp = 10,
         )
-        bars.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(80))
+        barsScroller.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(80))
         bars.onPick = { i ->
             barTrips.getOrNull(i)?.let { t -> picked = if (picked?.id == t.id) null else t }
             render()
@@ -164,10 +165,12 @@ class MotionScreen(host: MainActivity) : Screen(host) {
 
     override fun onShow() {
         // A picked ride stays when coming back from it, and clears otherwise.
-        if (!host.cameBackFromTrip()) picked = null
+        val back = host.cameBackFromTrip()
+        if (!back) picked = null
         TripStore.addListener(changed)
         if (!host.askingLocation) showSwitch(prefs.motion && Places.hasPermission(host))
         render()
+        if (!back) barsScroller.toNewest()
     }
 
     override fun onHide() {
@@ -185,11 +188,11 @@ class MotionScreen(host: MainActivity) : Screen(host) {
         listOf(gCard, healthCard).forEach { it.visibility = if (last == null) View.GONE else View.VISIBLE }
         barsCard.visibility = if (rides.size >= 2) View.VISIBLE else View.GONE
         if (last == null) return
-        barTrips = rides.take(8).map { it.first }.reversed()
-        bars.set(rides.take(8).map { it.second.maxLeanDeg.toInt() }.reversed()) { Palette.ACCENT_END }
+        barTrips = rides.map { it.first }.reversed()
+        bars.set(rides.map { it.second.maxLeanDeg.toInt() }.reversed()) { Palette.ACCENT_END }
 
         // A tapped bar: everything shows that ride; otherwise the last ride.
-        val chosen = picked?.let { p -> rides.take(8).firstOrNull { it.first.id == p.id } }
+        val chosen = picked?.let { p -> rides.firstOrNull { it.first.id == p.id } }
         picked = chosen?.first
         bars.selected = chosen?.let { c -> barTrips.indexOfFirst { it.id == c.first.id } }
         openRide.visibility = if (chosen != null) View.VISIBLE else View.GONE
@@ -313,11 +316,42 @@ class MotionScreen(host: MainActivity) : Screen(host) {
         }
     }
 
-    /** Recent trips that have lean and g-force, newest first. */
-    private fun recent(): List<Pair<Trip, RideMotion>> =
-        TripStore.all(host).asSequence().take(40)
-            .mapNotNull { t -> RideMotion.parse(MotionStore.read(host, t.id))?.let { t to it } }
-            .take(8).toList()
+    /** What was read from a ride's motion file; read again if the ride's end changes (merged, or carried on). */
+    private class Reading(val end: Long, val motion: RideMotion?)
+    private val readings = HashMap<Long, Reading>()
+    private var readingOlder = false
+
+    private fun read(t: Trip) = Reading(t.end, RideMotion.parse(MotionStore.read(host, t.id)))
+
+    /**
+     * The trips that have lean and g-force, newest first. Enough to fill the
+     * chart is read right away; older ones are read in the background, once,
+     * and the page is drawn again when they're in.
+     */
+    private fun recent(): List<Pair<Trip, RideMotion>> {
+        val trips = TripStore.all(host)
+        fun known(t: Trip) = readings[t.id]?.end == t.end
+        var found = 0
+        for ((i, t) in trips.withIndex()) {
+            if (found > TripHeatBarsView.FIT || i >= 40) break
+            // The newest ride's file may still be getting its last lines.
+            if (i == 0 || !known(t)) readings[t.id] = read(t)
+            if (readings[t.id]?.motion != null) found++
+        }
+        val older = trips.filterNot { known(it) }
+        if (older.isNotEmpty() && !readingOlder) {
+            readingOlder = true
+            Thread {
+                val got = older.map { it.id to read(it) }
+                host.runOnUiThread {
+                    readingOlder = false
+                    readings.putAll(got)
+                    render()
+                }
+            }.start()
+        }
+        return trips.mapNotNull { t -> readings[t.id]?.takeIf { known(t) }?.motion?.let { t to it } }
+    }
 
     private fun setMotion(on: Boolean) {
         if (syncing) return
